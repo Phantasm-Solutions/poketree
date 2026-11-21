@@ -1,8 +1,23 @@
 {
   "title": "نادي نيو جيزة الرياضي",
-  "subtitle": "بوكتري قريبًا",
   "switchLanguage": "English",
   "loading": "جارٍ تحميل النادي…",
   "zoomIn": "تكبير",
-  "zoomOut": "تصغير"
+  "zoomOut": "تصغير",
+  "pickTitle": "اختر شخصيتك",
+  "character": "شخصية",
+  "changeCharacter": "غيّر الشخصية",
+  "zone_tennis_courts": "ملاعب التنس",
+  "zone_club_house": "مبنى النادي",
+  "zone_greenheart": "جرين هارت",
+  "zone_pool_small": "حمام السباحة الصغير",
+  "zone_pool_main": "حمام السباحة الرئيسي",
+  "zone_covered_hall": "الصالة المغطاة",
+  "zone_kids_water_play": "ألعاب المياه للأطفال",
+  "zone_kids_garden": "حديقة الأطفال",
+  "zone_small_courts": "ملاعب البادل",
+  "zone_football_pitch": "ملعب كرة القدم",
+  "zone_running_track": "مضمار الجري",
+  "zone_multi_court": "الملعب متعدد الرياضات",
+  "zone_main_gate": "البوابة الرئيسية"
 }

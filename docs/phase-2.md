@@ -1,6 +1,6 @@
 # Phase 2 · Pick a character and roam — task list
 
-Status: **awaiting approval** (2026-11-21).
+Status: **approved 2026-11-21**, 48 px characters. **2.1–2.4 built with placeholder characters** (2026-11-21); art (2.5) generates after the PixelLab reset on 2026-11-22.
 
 Goal: anyone who opens the website picks a character and walks around the club.
 
@@ -49,7 +49,7 @@ Six club members, family-friendly, in sportswear, different ages and looks. Name
 | Setting | Value | Why |
 |---|---|---|
 | Tool | `create_character`, mode `v3`, from text | Most detailed sprites; 2 generations each up to 88 px |
-| Size | **48 px (recommended) or 64 px — your call** | 48 px stands about 1.5 tiles tall, in scale with benches and the gate. 64 px reads better on small phones but towers over the props. Same cost either way. |
+| Size | **48 px** (approved) | Stands about 1.5 tiles tall, in scale with benches and the gate |
 | View | low top-down | Matches the tilesets and props |
 | Directions | 4 used (south, east, north, west); v3 draws 8, the other 4 are kept for later | Plan: 4 for the MVP |
 | Animations | template `walking` (6 frames) and `breathing-idle` (4 frames), 4 directions each | 1 generation per direction |
@@ -63,3 +63,20 @@ Per character: 2 (sprite) + 4 (walk) + 4 (idle) = 10 generations. Six characters
 ### Checks before showing
 
 Each character faces the right way in every direction, walk loops without a jump, every pixel is on the palette after reduction, and all six look like one set next to the props.
+
+## Built (2.1–2.4), 2026-11-21
+
+- `src/world.ts`: blocked-tile grid (collision layer + bottom row of solid props), wall-sliding movement with a 12 × 6 px box at the feet, A* tap-to-move (8 directions, no cutting corners), nearest free tile for taps on obstacles, and zone lookup. It is tested in `src/world.test.ts`, which includes a walk on the real map from the spawn to the tennis courts.
+- `src/characters.ts`: the six characters and the device-saved pick (`localStorage`, key `poketree.character`; if storage is blocked, the picker just shows again).
+- `src/main.ts`:
+  - The picker appears on first visit over the zoomed-out map. After a pick, the intro glides in to the character.
+  - Arrow keys and WASD move the character at 96 px/s, and taps walk it along a path.
+  - Drag looks around; the camera eases back to the character when it moves.
+  - Zone names show for 2 s in English or Arabic.
+  - The ⇄ button changes the character.
+- The spawn moved to tile (43, 62), the open corridor inside the main gate: `assemble.py` now needs two free tiles north of it.
+- Checked at 375 × 812 (Android emulation):
+  - The picker shows on first visit and is skipped on return.
+  - Walking north stops at walls.
+  - A tap walks a 9-tile path around the buildings.
+  - The "Padel courts" and "جرين هارت" labels show, and the buttons flip sides right-to-left.

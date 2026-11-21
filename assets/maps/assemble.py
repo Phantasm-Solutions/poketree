@@ -148,8 +148,10 @@ x0, y0, x1, y1 = Z("main_gate")
 place("main_gate", (x0 + x1) // 2, y1 - 1)
 # spawn: the nearest free walkable tile just inside the gate (where Phase 2 puts the character)
 gx, gy = (x0 + x1) // 2, y1 - 4
-spawn = min(((x, y) for y in range(H) for x in range(W) if not blocked[y * W + x] and not occ[y * W + x]
-             and terr[y * W + x] == "path"), key=lambda p: (p[0] - gx) ** 2 + (p[1] - gy) ** 2)
+# (with two free tiles north of it, so the first step into the club isn't into a wall)
+spawn = min(((x, y) for y in range(2, H) for x in range(W) if terr[y * W + x] == "path"
+             and not any(blocked[(y - k) * W + x] or occ[(y - k) * W + x] for k in (0, 1, 2))),
+            key=lambda p: (p[0] - gx) ** 2 + (p[1] - gy) ** 2)
 x0, y0, x1, y1 = Z("kids_garden")
 place("playground", (x0 + x1) // 2, (y0 + y1) // 2 + 1)
 for tx in (35, 38):

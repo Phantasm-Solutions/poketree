@@ -15,11 +15,34 @@
       #lang { position: fixed; top: 12px; inset-inline-end: 12px; padding: 8px 14px; }
       #zoom { position: fixed; bottom: 16px; inset-inline-end: 12px; display: flex; flex-direction: column; gap: 8px; }
       #zoom button { width: 44px; height: 44px; font-size: 24px; line-height: 1; padding: 0; }
+      #change { position: fixed; top: 12px; inset-inline-start: 12px; width: 44px; height: 44px; font-size: 20px; padding: 0; }
+      #place {
+        position: fixed; top: 64px; left: 50%; transform: translateX(-50%); pointer-events: none;
+        font: 600 18px system-ui, sans-serif; color: #fff; background: #1e2430cc; padding: 8px 16px;
+        border-radius: 8px; opacity: 0; transition: opacity .3s; white-space: nowrap;
+      }
+      #place.on { opacity: 1; }
+      #picker {
+        position: fixed; inset: auto 0 0 0; padding: 16px 16px 24px; background: #1e2430ee; color: #fff;
+        font: 16px system-ui, sans-serif; text-align: center;
+      }
+      #picker[hidden] { display: none; }
+      body:has(#picker:not([hidden])) :is(#zoom, #change) { display: none; }
+      #picker h2 { margin: 0 0 12px; font-size: 20px; }
+      #pick-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 420px; margin: 0 auto; }
+      #pick-list button { height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+      #pick-list span { width: 20px; height: 40px; border: 2px solid #1e2430; border-radius: 10px 10px 2px 2px; }
     </style>
   </head>
   <body>
     <div id="game"></div>
     <button id="lang" type="button"></button>
+    <button id="change" type="button">⇄</button>
+    <div id="place" role="status" aria-live="polite"></div>
+    <div id="picker" hidden>
+      <h2 id="pick-title"></h2>
+      <div id="pick-list"></div>
+    </div>
     <div id="zoom">
       <button id="zoom-in" type="button">+</button>
       <button id="zoom-out" type="button">−</button>

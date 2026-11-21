@@ -1,20 +1,34 @@
 import Phaser from 'phaser';
 import manifest from '../assets/manifest.json';
 import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera';
-import { getLang, isRtl, setLang, t } from './i18n';
+import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './characters';
+import { type Key, getLang, isRtl, setLang, t } from './i18n';
 import { integerFit } from './scale';
+import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
 
 const url = (p: string) => import.meta.env.BASE_URL + p;
 const startedAt = performance.now();
+const SPEED = 96; // px per second, 3 tiles
+const TAP = { px: 8, ms: 500 }; // a press that moves less and lasts less than this is a tap
 
 class MapScene extends Phaser.Scene {
   private level = 0;
   private pinchFrom = 0;
+  private pinched = false;
   private wheel = 0;
   private mapW = 0;
   private mapH = 0;
   private intro = false;
+  private follow = false;
   private loadingText?: Phaser.GameObjects.Text;
+  private grid!: Grid;
+  private zones: (Rect & { name: string })[] = [];
+  private spawn = { x: 0, y: 0 };
+  private player?: Phaser.GameObjects.Image;
+  private pos = { x: 0, y: 0 };
+  private path: { x: number; y: number }[] = [];
+  private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
+  private zone: string | null = null;
 
   constructor() {
     super('map');
@@ -40,8 +54,28 @@ class MapScene extends Phaser.Scene {
     map.createLayer('ground', terrain)!.setPosition(-map.tileWidth / 2, -map.tileHeight / 2);
 
     for (const o of map.getObjectLayer('courts')!.objects) this.add.image(o.x!, o.y!, o.name).setOrigin(0).setDepth(0);
-    for (const o of map.getObjectLayer('props')!.objects)
-      this.add.image(o.x!, o.y!, o.name).setOrigin(0).setDepth(1 + (o.y! + o.height!) / map.heightInPixels);
+    const props = map.getObjectLayer('props')!.objects;
+    for (const o of props) this.add.image(o.x!, o.y!, o.name).setOrigin(0).setDepth(this.depthAt(o.y! + o.height!, map.heightInPixels));
+
+    const collision = (map.getLayer('collision')!.data as Phaser.Tilemaps.Tile[][]).flat().map((tile) => (tile.index > 0 ? 1 : 0));
+    this.grid = buildGrid(map.width, map.height, map.tileWidth, collision, props.map((o) => ({
+      x: o.x!, y: o.y!, width: o.width!, height: o.height!,
+      solid: !!(o.properties as { name: string; value: boolean }[] | undefined)?.find((p) => p.name === 'solid')?.value,
+    })));
+    const zoneObjs = map.getObjectLayer('zones')!.objects;
+    this.zones = zoneObjs.filter((o) => o.type === 'zone').map((o) => ({ name: o.name, x: o.x!, y: o.y!, width: o.width!, height: o.height! }));
+    const spawn = zoneObjs.find((o) => o.type === 'spawn')!;
+    this.spawn = { x: spawn.x!, y: spawn.y! + map.tileHeight / 2 - 4 };
+
+    for (const c of CHARACTERS) {
+      // placeholder until the PixelLab art lands: outfit-coloured body, skin head, dark outline, feet at the bottom
+      const g = this.make.graphics({}, false);
+      g.fillStyle(0x1e2430).fillRect(2, 14, 16, 26).fillCircle(10, 9, 8);
+      g.fillStyle(c.color).fillRect(3, 15, 14, 24);
+      g.fillStyle(0xf2b8a0).fillCircle(10, 9, 7);
+      g.generateTexture(`ph_${c.id}`, 20, 40);
+      g.destroy();
+    }
 
     this.mapW = map.widthInPixels;
     this.mapH = map.heightInPixels;
@@ -51,10 +85,13 @@ class MapScene extends Phaser.Scene {
     this.clamp();
     this.scale.on('resize', () => this.clamp());
 
+    this.keys = this.input.keyboard!.addKeys('up,down,left,right,w,a,s,d') as typeof this.keys;
     this.input.addPointer(1);
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
-    this.input.on('pointerup', () => (this.pinchFrom = 0));
+    this.input.on('pointerdown', () => this.endIntro());
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      this.endIntro();
       this.wheel += dy;
       if (Math.abs(this.wheel) >= 100) {
         this.zoomBy(-Math.sign(this.wheel), p.x, p.y);
@@ -62,15 +99,86 @@ class MapScene extends Phaser.Scene {
       }
     });
 
-    this.input.on('pointerdown', () => this.endIntro());
-    this.input.on('wheel', () => this.endIntro());
-    const spawn = map.getObjectLayer('zones')?.objects.find((o) => o.type === 'spawn');
-    if (spawn) this.playIntro(spawn.x!, spawn.y!);
+    const saved = savedCharacter();
+    if (saved) this.start(saved);
+    else showPicker();
 
     (window as unknown as { mapReadyMs: number }).mapReadyMs = Math.round(performance.now() - startedAt);
   }
 
-  /** Show the whole club for a moment, then glide in to the spawn point (where the player starts). */
+  private depthAt = (feetY: number, mapH = this.mapH) => 1 + feetY / mapH;
+
+  /** Put the chosen character on the map (first pick: at the spawn, with the intro glide). */
+  start(id: CharacterId) {
+    if (this.player) {
+      this.player.setTexture(`ph_${id}`);
+      return;
+    }
+    this.pos = { ...this.spawn };
+    this.player = this.add.image(this.pos.x, this.pos.y, `ph_${id}`).setOrigin(0.5, 1).setDepth(this.depthAt(this.pos.y));
+    this.playIntro(this.pos.x, this.pos.y);
+  }
+
+  update(_time: number, deltaMs: number) {
+    if (!this.player || pickerOpen()) return;
+    const step = (SPEED * Math.min(deltaMs, 50)) / 1000;
+    const k = this.keys;
+    let dx = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
+    let dy = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
+    if (dx || dy) {
+      this.path = [];
+      const n = Math.hypot(dx, dy);
+      dx = (dx / n) * step;
+      dy = (dy / n) * step;
+    } else if (this.path.length) {
+      const wp = this.path[0];
+      const ex = wp.x - this.pos.x, ey = wp.y - this.pos.y, d = Math.hypot(ex, ey);
+      if (d <= step) {
+        dx = ex;
+        dy = ey;
+        this.path.shift();
+      } else {
+        dx = (ex / d) * step;
+        dy = (ey / d) * step;
+      }
+    }
+    if (dx || dy) {
+      this.endIntro();
+      const next = move(this.grid, this.pos.x, this.pos.y, dx, dy);
+      if (next.x === this.pos.x && next.y === this.pos.y) this.path = []; // stuck: give up the path
+      this.pos = next;
+      this.follow = true;
+      this.player.setPosition(Math.round(next.x), Math.round(next.y)).setDepth(this.depthAt(next.y));
+      const z = zoneAt(this.zones, next.x, next.y);
+      if (z !== this.zone) {
+        this.zone = z;
+        if (z) showPlace(t(`zone_${z}` as Key));
+      }
+    }
+    if (this.follow && !this.intro) {
+      const cam = this.cameras.main;
+      const { width, height } = this.scale.gameSize;
+      cam.setScroll(cam.scrollX + (this.pos.x - width / 2 - cam.scrollX) * 0.2,
+        cam.scrollY + (this.pos.y - 16 - height / 2 - cam.scrollY) * 0.2);
+      this.clamp();
+    }
+  }
+
+  /** A tap walks the character to that spot along the shortest path. */
+  private onUp(p: Phaser.Input.Pointer) {
+    this.pinchFrom = 0;
+    const tap = !this.pinched && p.getDistance() < TAP.px && p.getDuration() < TAP.ms;
+    if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinched = false;
+    if (!tap || !this.player || pickerOpen()) return;
+    const w = this.cameras.main.getWorldPoint(p.x, p.y);
+    const T = this.grid.tile;
+    const goal = nearestFree(this.grid, Math.floor(w.x / T), Math.floor(w.y / T));
+    const tiles = goal && findPath(this.grid, [Math.floor(this.pos.x / T), Math.floor((this.pos.y - 1) / T)], goal);
+    // feet stand near the bottom of a tile so the sprite overlaps the tile above, like the props
+    this.path = (tiles ?? []).map(([tx, ty]) => ({ x: tx * T + T / 2, y: ty * T + T - 4 }));
+  }
+
+  /** Show the whole club for a moment, then glide in to the character at the spawn point. */
   private playIntro(x: number, y: number) {
     const target = ZOOMS.indexOf(1);
     const { width, height } = this.scale.gameSize;
@@ -80,6 +188,7 @@ class MapScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const land = () => {
       this.intro = false;
+      this.follow = true;
       this.level = target;
       cam.setZoom(ZOOMS[target]).centerOn(cx, cy);
       this.clamp();
@@ -95,7 +204,7 @@ class MapScene extends Phaser.Scene {
     });
   }
 
-  /** Any touch, wheel or button during the intro stops it where it is. */
+  /** Any touch, wheel, key or button during the intro stops it where it is. */
   endIntro() {
     if (!this.intro) return;
     this.intro = false;
@@ -112,6 +221,7 @@ class MapScene extends Phaser.Scene {
     const a = this.input.pointer1;
     const b = this.input.pointer2;
     if (a.isDown && b.isDown) {
+      this.pinched = true;
       const d = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
       if (!this.pinchFrom) this.pinchFrom = d;
       const ratio = d / this.pinchFrom;
@@ -122,6 +232,8 @@ class MapScene extends Phaser.Scene {
       return;
     }
     if (!p.isDown) return;
+    // dragging looks around; the camera goes back to the character when it next moves
+    if (p.getDistance() >= TAP.px) this.follow = false;
     const cam = this.cameras.main;
     cam.scrollX -= (p.x - p.prevPosition.x) / cam.zoom;
     cam.scrollY -= (p.y - p.prevPosition.y) / cam.zoom;
@@ -172,13 +284,48 @@ window.addEventListener('resize', () => {
   game.scale.resize(f.width, f.height);
 });
 
-const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
+// ---------- page UI (HTML, so Arabic text shapes and flips right-to-left natively) ----------
+const el = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const scene = () => game.scene.getScene('map') as MapScene | null;
+const picker = el<HTMLDivElement>('picker');
+const pickerOpen = () => !picker.hidden;
+
+function showPicker() {
+  picker.hidden = false;
+  el<HTMLButtonElement>('pick-list').querySelector('button')?.focus();
+}
+
+for (const [i, c] of CHARACTERS.entries()) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.n = String(i + 1);
+  b.innerHTML = `<span style="background:#${c.color.toString(16).padStart(6, '0')}"></span>${i + 1}`;
+  b.addEventListener('click', () => {
+    saveCharacter(c.id);
+    picker.hidden = true;
+    scene()?.start(c.id);
+  });
+  el('pick-list').append(b);
+}
+
+let placeTimer = 0;
+function showPlace(text: string) {
+  const p = el<HTMLDivElement>('place');
+  p.textContent = text;
+  p.classList.add('on');
+  clearTimeout(placeTimer);
+  placeTimer = window.setTimeout(() => p.classList.remove('on'), 2000);
+}
+
 const labels = () => {
   document.title = t('title');
   el('lang').textContent = t('switchLanguage');
   el('zoom-in').setAttribute('aria-label', t('zoomIn'));
   el('zoom-out').setAttribute('aria-label', t('zoomOut'));
+  el('change').setAttribute('aria-label', t('changeCharacter'));
+  el('change').title = t('changeCharacter');
+  el('pick-title').textContent = t('pickTitle');
+  for (const b of el('pick-list').querySelectorAll('button')) b.setAttribute('aria-label', `${t('character')} ${b.dataset.n}`);
 };
 el('lang').addEventListener('click', () => {
   setLang(getLang() === 'en' ? 'ar' : 'en');
@@ -186,5 +333,6 @@ el('lang').addEventListener('click', () => {
 });
 el('zoom-in').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(1); });
 el('zoom-out').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(-1); });
+el('change').addEventListener('click', showPicker);
 setLang('en');
 labels();

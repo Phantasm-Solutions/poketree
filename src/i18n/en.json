@@ -1,8 +1,23 @@
 {
   "title": "New Giza Sporting Club",
-  "subtitle": "Poketree is coming soon",
   "switchLanguage": "العربية",
   "loading": "Loading the club…",
   "zoomIn": "Zoom in",
-  "zoomOut": "Zoom out"
+  "zoomOut": "Zoom out",
+  "pickTitle": "Choose your character",
+  "character": "Character",
+  "changeCharacter": "Change character",
+  "zone_tennis_courts": "Tennis courts",
+  "zone_club_house": "Club house",
+  "zone_greenheart": "Greenheart",
+  "zone_pool_small": "Small pool",
+  "zone_pool_main": "Main pool",
+  "zone_covered_hall": "Covered hall",
+  "zone_kids_water_play": "Kids water play",
+  "zone_kids_garden": "Kids garden",
+  "zone_small_courts": "Padel courts",
+  "zone_football_pitch": "Football pitch",
+  "zone_running_track": "Running track",
+  "zone_multi_court": "Multi-sport court",
+  "zone_main_gate": "Main gate"
 }
