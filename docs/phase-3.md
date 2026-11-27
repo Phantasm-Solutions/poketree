@@ -74,6 +74,10 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   - The server accepts only two whole numbers from 0 to 15, so no text a player types ever reaches another phone.
   - Names show above every character at zoom 1× and closer, and are hidden when zoomed out. They switch with the language.
   - Checked: unit tests for word counts, word order and number ranges; names on the map in English and Arabic; the picker in Arabic; a new name and character reaching another phone.
+- **3.4 built** (2026-11-27): `supabase/migrations/20261127000000_matches.sql`.
+  - `matches` stores each finished match: club, both names (word numbers) and device ids, score, winner, whether it ended by score or forfeit, start and end time. Checks reject impossible rows (unknown winner, a three-word name, ending before starting).
+  - Row-level security: a signed-in member reads only their own club's matches (`current_club_id()` reads `club_id` from the sign-in token). Phones are anonymous until Phase 5, so nobody can read any match today. No phone can insert, update or delete; only the game server writes, with Supabase's service key.
+  - `supabase/tests/rls.test.ts` runs the real migrations in an in-process Postgres (PGlite) with Supabase's roles stubbed, and checks that club A sees only A, club B cannot see A, anonymous phones see nothing, and phones cannot write. Loosening the policy to `using (true)` makes two of these tests fail, so they catch a leak.
 
 ## Not in Phase 3
 
