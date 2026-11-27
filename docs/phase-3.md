@@ -98,6 +98,17 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   - Checked: `scripts/match-check.mjs` now runs 14 checks, adding: right key from another device refused; the status answer; a finished match can't be rejoined; a drop pauses with a countdown; the clock stands still; the same phone rejoins with the score kept; a player who stays away loses after 15 s (measured 15.1 s). In the browser: reloading mid-match returned to the same match (score kept); when the bot dropped the countdown showed, then "<name> left. You win!"; Back cleared the kept match; a stale kept match was not reopened.
   - Fixed on the way: the status answer needed a cross-origin header, or the browser couldn't read it and treated a finished match as possibly still on.
   - Known: if Cloudflare restarts a match room mid-match (rare), that match starts again from 0–0.
+- **3.8 load test, local part** (2026-11-27). `node scripts/load-test.mjs [server] [bots] [seconds]`: 30 bots roam like phones (state 5 times a second while walking, standing still about half the time, pings every 5 s) while a probe pair times how long a move takes to reach another phone.
+  - Against `npm run server` on this machine, 30 bots for 60 s: all connected in 0.4 s; no unexpected closes or errors; every probe move arrived; delay p50 3 ms, p95 97 ms, max 821 ms (one spike, with the server, 30 bots and the browser all on one PC). Bots sent 143 messages a second in total; the room sent out 4,310 a second.
+  - Browser with all 31 others on screen: 37 fps, against 38 fps with nobody else online, so 30 players add no measurable drawing cost (about 38 fps is this embedded browser's own ceiling).
+  - **Cost estimate from these numbers**: Cloudflare bills an incoming websocket message as 1/20 of a request (outgoing ones are free), so 30 people walking about make roughly 7 requests a second, about 26,000 an hour. The free plan's 100,000 Durable Object requests a day cover about 4 hours of 30 people moving constantly; quieter real use goes further. Workers Paid ($5/month) includes 1 million a month, then $0.15 per million. To check on the dashboard once deployed: whether the pings answered without waking the room count as requests.
+  - **Still to do, needs the deploy**: the same test against the deployed server while a real phone plays, then two phones on mobile data playing a full match.
+
+## Phase 3 done-criteria, where they stand
+
+- [ ] Two phones on mobile data play a full match with no visible desync: needs the Cloudflare deploy.
+- [~] A dropped player rejoins within 15 s, or the match ends cleanly: shown locally (script and browser); to confirm on phones.
+- [~] 30 players roam the map at once without lag: shown locally; to confirm against the deployed server.
 
 ## Not in Phase 3
 
