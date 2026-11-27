@@ -25,14 +25,21 @@ export interface Me { char: CharacterId; name: Name; x: number; y: number; dir: 
 /** A player as others see them. */
 export interface Player extends Me { id: string }
 
+/** The tennis courts zone of the map (a test checks it against public/maps/ngsc.tmj). Only players standing here can queue. */
+export const TENNIS_COURTS = { x: 1376, y: 480, width: 800, height: 352 };
+export const atCourts = (x: number, y: number) =>
+  x >= TENNIS_COURTS.x && x < TENNIS_COURTS.x + TENNIS_COURTS.width && y >= TENNIS_COURTS.y && y < TENNIS_COURTS.y + TENNIS_COURTS.height;
+
 /** Server → phone. */
 export type ServerMsg =
   | { t: 'welcome'; id: string; players: Player[] }
   | { t: 'player'; p: Player } // joined or changed
-  | { t: 'leave'; id: string };
+  | { t: 'leave'; id: string }
+  | { t: 'queued'; on: boolean } // your place in the "Play tennis" queue, as the server sees it
+  | { t: 'paired'; match: string; side: 'a' | 'b'; opponent: Player };
 
 /** Phone → server. */
-export type ClientMsg = { t: 'me' } & Me;
+export type ClientMsg = ({ t: 'me' } & Me) | { t: 'queue'; on: boolean };
 
 const MAX_COORD = 10_000;
 const word = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < NAME_WORDS;
@@ -47,6 +54,7 @@ export function parseClient(raw: unknown): ClientMsg | null {
   } catch {
     return null;
   }
+  if (m?.t === 'queue') return typeof m.on === 'boolean' ? { t: 'queue', on: m.on } : null;
   if (m?.t !== 'me' || !CHARACTER_IDS.includes(m.char as CharacterId) || !DIRS.includes(m.dir as Dir)
     || !coord(m.x) || !coord(m.y) || typeof m.moving !== 'boolean'
     || !Array.isArray(m.name) || m.name.length !== 2 || !m.name.every(word)) return null;

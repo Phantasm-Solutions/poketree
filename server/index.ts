@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { DROP_MS, PING, PING_MS, PONG, type Player, type ServerMsg, WORLD_PATH, parseClient } from '../src/protocol';
+import { DROP_MS, PING, PING_MS, PONG, type Player, type ServerMsg, WORLD_PATH, atCourts, parseClient } from '../src/protocol';
 
 interface Env {
   WORLD: DurableObjectNamespace<World>;
@@ -18,7 +18,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /** Kept on each socket, so it survives the room hibernating. `p` is unset until the phone first says where it is. */
-interface Seat { id: string; p?: Player; seen: number; gone?: boolean }
+interface Seat { id: string; p?: Player; seen: number; lastMe?: number; queued?: number; gone?: boolean }
 
 const MIN_GAP_MS = 100; // ignore state faster than this per phone
 
@@ -46,16 +46,43 @@ export class World extends DurableObject<Env> {
     const seat = ws.deserializeAttachment() as Seat;
     if (seat.gone) return;
     const now = Date.now();
-    const m = parseClient(raw);
-    if (!m || (seat.p && now - seat.seen < MIN_GAP_MS)) {
-      seat.seen = now; // still alive, just not a state we pass on
-      ws.serializeAttachment(seat);
-      return;
-    }
-    seat.p = { id: seat.id, char: m.char, name: m.name, x: m.x, y: m.y, dir: m.dir, moving: m.moving };
     seat.seen = now;
+    const m = parseClient(raw);
+    if (m?.t === 'me' && !(seat.lastMe && now - seat.lastMe < MIN_GAP_MS)) {
+      seat.lastMe = now;
+      seat.p = { id: seat.id, char: m.char, name: m.name, x: m.x, y: m.y, dir: m.dir, moving: m.moving };
+      this.broadcast({ t: 'player', p: seat.p }, ws);
+      if (seat.queued && !atCourts(m.x, m.y)) this.setQueued(ws, seat, false); // walked off the courts
+    } else if (m?.t === 'queue') {
+      // only players standing at the courts can queue; anything else just confirms "not queued"
+      if (m.on && seat.p && atCourts(seat.p.x, seat.p.y)) return this.queue(ws, seat);
+      this.setQueued(ws, seat, false);
+    }
     ws.serializeAttachment(seat);
-    this.broadcast({ t: 'player', p: seat.p }, ws);
+  }
+
+  /** Pair with whoever has waited longest, or wait. */
+  private queue(ws: WebSocket, seat: Seat) {
+    let other: { ws: WebSocket; seat: Seat } | null = null;
+    for (const w of this.ctx.getWebSockets()) {
+      const s = w.deserializeAttachment() as Seat | null;
+      if (w !== ws && s?.queued && !s.gone && s.p && (!other || s.queued < other.seat.queued!)) other = { ws: w, seat: s };
+    }
+    if (!other) return this.setQueued(ws, seat, true);
+    const match = crypto.randomUUID();
+    // the one who waited serves first (side a, the south end)
+    other.seat.queued = undefined;
+    seat.queued = undefined;
+    other.ws.serializeAttachment(other.seat);
+    ws.serializeAttachment(seat);
+    this.send(other.ws, { t: 'paired', match, side: 'a', opponent: seat.p! });
+    this.send(ws, { t: 'paired', match, side: 'b', opponent: other.seat.p! });
+  }
+
+  private setQueued(ws: WebSocket, seat: Seat, on: boolean) {
+    seat.queued = on ? (seat.queued ?? Date.now()) : undefined;
+    ws.serializeAttachment(seat);
+    this.send(ws, { t: 'queued', on });
   }
 
   webSocketClose(ws: WebSocket, code: number): void {

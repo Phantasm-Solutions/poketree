@@ -54,5 +54,8 @@
   "nameNoun_12": "Penguin",
   "nameNoun_13": "Gazelle",
   "nameNoun_14": "Peacock",
-  "nameNoun_15": "Panda"
+  "nameNoun_15": "Panda",
+  "playTennis": "Play tennis",
+  "waitingForPlayer": "Waiting for a player… tap to cancel",
+  "pairedWith": "Match with {name}!"
 }

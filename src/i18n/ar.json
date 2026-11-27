@@ -54,5 +54,8 @@
   "nameNoun_12": "البطريق",
   "nameNoun_13": "الغزال",
   "nameNoun_14": "الطاووس",
-  "nameNoun_15": "الباندا"
+  "nameNoun_15": "الباندا",
+  "playTennis": "العب التنس",
+  "waitingForPlayer": "في انتظار لاعب… اضغط للإلغاء",
+  "pairedWith": "مباراة مع {name}!"
 }

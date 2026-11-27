@@ -22,6 +22,12 @@
         border-radius: 8px; opacity: 0; transition: opacity .3s; white-space: nowrap;
       }
       #place.on { opacity: 1; }
+      #play {
+        position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); min-height: 52px; padding: 0 24px;
+        font-weight: 600; font-size: 18px; background: #f2c14e;
+      }
+      #play.waiting { background: #fff; font-weight: 400; }
+      body:has(#picker:not([hidden])) #play { display: none; }
       #picker {
         position: fixed; inset: auto 0 0 0; padding: 16px 16px 24px; background: #1e2430ee; color: #fff;
         font: 16px system-ui, sans-serif; text-align: center;
@@ -46,6 +52,7 @@
       <h2 id="pick-title"></h2>
       <div id="pick-list"></div>
     </div>
+    <button id="play" type="button" hidden></button>
     <div id="zoom">
       <button id="zoom-in" type="button">+</button>
       <button id="zoom-out" type="button">−</button>

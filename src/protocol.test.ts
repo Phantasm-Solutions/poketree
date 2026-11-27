@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseClient } from './protocol';
+import { readFileSync } from 'node:fs';
+import manifest from '../assets/manifest.json';
+import { TENNIS_COURTS, parseClient } from './protocol';
 
 const ok = { t: 'me', char: 'runner', name: [3, 15], x: 10, y: 20, dir: 'east', moving: true };
 const raw = (o: object) => JSON.stringify(o);
@@ -7,6 +9,11 @@ const raw = (o: object) => JSON.stringify(o);
 describe('parseClient', () => {
   it('accepts a valid state and drops extra fields', () => {
     expect(parseClient(raw({ ...ok, extra: 'x' }))).toEqual(ok);
+  });
+
+  it('accepts joining and leaving the tennis queue', () => {
+    expect(parseClient(raw({ t: 'queue', on: true, x: 1 }))).toEqual({ t: 'queue', on: true });
+    expect(parseClient(raw({ t: 'queue', on: 'yes' }))).toBeNull();
   });
 
   it.each([
@@ -27,5 +34,14 @@ describe('parseClient', () => {
     ['too long', raw({ ...ok, pad: 'a'.repeat(300) })],
   ])('rejects %s', (_n, s) => {
     expect(parseClient(s)).toBeNull();
+  });
+});
+
+describe('TENNIS_COURTS', () => {
+  it('matches the tennis courts zone in the map', () => {
+    const map = JSON.parse(readFileSync(new URL(`../public/${manifest.maps.ngsc}`, import.meta.url), 'utf8')) as
+      { layers: { name: string; objects?: { name: string; x: number; y: number; width: number; height: number }[] }[] };
+    const z = map.layers.find((l) => l.name === 'zones')!.objects!.find((o) => o.name === 'tennis_courts')!;
+    expect({ x: z.x, y: z.y, width: z.width, height: z.height }).toEqual(TENNIS_COURTS);
   });
 });

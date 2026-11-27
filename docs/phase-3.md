@@ -79,6 +79,11 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   - Row-level security: a signed-in member reads only their own club's matches (`current_club_id()` reads `club_id` from the sign-in token). Phones are anonymous until Phase 5, so nobody can read any match today. No phone can insert, update or delete; only the game server writes, with Supabase's service key.
   - `supabase/tests/rls.test.ts` runs the real migrations in an in-process Postgres (PGlite) with Supabase's roles stubbed, and checks that club A sees only A, club B cannot see A, anonymous phones see nothing, and phones cannot write. Loosening the policy to `using (true)` makes two of these tests fail, so they catch a leak.
   - Applied to the live project 2026-11-27 in the SQL editor. Checked there: RLS on, one policy (select, `authenticated` only), 13 columns, 0 rows. The project had been paused by Supabase's free plan, which pauses projects after a week without use; it was resumed with its data intact. Once the game server saves matches, regular use keeps it awake.
+- **3.5 built** (2026-11-27), tested locally (the Cloudflare deploy is on hold, at the user's request):
+  - At the tennis courts, while online, a "Play tennis" button shows at the bottom. Pressing it joins the queue ("Waiting for a player… tap to cancel"); pressing again cancels.
+  - The world room pairs the two who have waited longest into a match with a new id. Whoever waited first is side a and serves first. Both phones are told the match id, their side and the opponent, and show "Match with <name>!". Opening the match itself is 3.6.
+  - The server only queues players whose last position is inside the courts zone (`TENNIS_COURTS` in `src/protocol.ts`; a test keeps it equal to the map's zone). Walking off the courts, cancelling, disconnecting or going silent all leave the queue.
+  - Checked: `scripts/world-check.mjs` now runs 20 checks, 9 of them on the queue (refused away from the courts, pairing, sides, opponent, waiting, walking off, cancelling, no pairing with a closed player). In the browser: the button appeared at the courts, the waiting text showed, a bot that queued was paired with the player and the toast showed, and the Arabic text and cancelling worked.
 
 ## Not in Phase 3
 

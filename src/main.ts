@@ -38,7 +38,7 @@ class MapScene extends Phaser.Scene {
   private pos = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
-  private zone: string | null = null;
+  zone: string | null = null;
   private moving = false;
   name: Name = myName();
   private myLabel?: Phaser.GameObjects.Text;
@@ -185,6 +185,7 @@ class MapScene extends Phaser.Scene {
       if (z !== this.zone) {
         this.zone = z;
         if (z) showPlace(t(`zone_${z}` as Key));
+        updatePlay();
       }
     }
     if (this.follow && !this.intro) {
@@ -214,11 +215,15 @@ class MapScene extends Phaser.Scene {
       for (const p of m.players) this.upsertOther(p);
       this.sendState(true);
     } else if (m.t === 'player') this.upsertOther(m.p);
-    else {
+    else if (m.t === 'leave') {
       const o = this.others.get(m.id);
       o?.sprite.destroy();
       o?.label.destroy();
       this.others.delete(m.id);
+    } else if (m.t === 'queued') setQueued(m.on);
+    else {
+      setQueued(false);
+      showPlace(t('pairedWith').replace('{name}', nameText(m.opponent.name))); // 3.6 opens the match here
     }
   }
 
@@ -396,7 +401,11 @@ let netStatus: Status = 'offline';
 let net: ReturnType<typeof connectWorld> | null = null;
 const connect = () => (net ??= connectWorld((m) => scene()?.onNet(m), (s) => {
   netStatus = s;
-  if (s === 'offline') scene()?.clearOthers(); // stale until the next welcome
+  if (s === 'offline') {
+    scene()?.clearOthers(); // stale until the next welcome
+    setQueued(false); // the server forgets the queue when we drop
+  }
+  updatePlay();
 }));
 
 // dev hooks for tests: step frames, read connection state
@@ -435,6 +444,20 @@ for (const [i, c] of CHARACTERS.entries()) {
   el('pick-list').append(b);
 }
 
+// "Play tennis" shows at the courts while online; pressing it again cancels. The server confirms each change.
+let queued = false;
+function setQueued(on: boolean) {
+  queued = on;
+  updatePlay();
+}
+function updatePlay() {
+  const b = el('play');
+  b.hidden = !(scene()?.zone === 'tennis_courts' && netStatus === 'online');
+  b.textContent = t(queued ? 'waitingForPlayer' : 'playTennis');
+  b.classList.toggle('waiting', queued);
+}
+el('play').addEventListener('click', () => net?.send({ t: 'queue', on: !queued }));
+
 let placeTimer = 0;
 function showPlace(text: string) {
   const p = el<HTMLDivElement>('place');
@@ -452,6 +475,7 @@ const labels = () => {
   el('change').setAttribute('aria-label', t('changeCharacter'));
   el('change').title = t('changeCharacter');
   el('pick-title').textContent = t('pickTitle');
+  updatePlay();
   el('name-title').textContent = t('yourName');
   el('reroll').setAttribute('aria-label', t('anotherName'));
   el('reroll').title = t('anotherName');
