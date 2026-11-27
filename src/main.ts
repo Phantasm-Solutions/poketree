@@ -4,6 +4,7 @@ import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera
 import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './characters';
 import { type Key, getLang, isRtl, setLang, t } from './i18n';
 import { connectWorld, type Status } from './net';
+import { DIRS, type Me, type Player, SEND_MS, type ServerMsg } from './protocol';
 import { integerFit } from './scale';
 import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
 
@@ -11,7 +12,6 @@ const url = (p: string) => import.meta.env.BASE_URL + p;
 const startedAt = performance.now();
 const SPEED = 96; // px per second, 3 tiles
 const CLIPS = ['idle', 'walk'] as const;
-const DIRS = ['south', 'east', 'north', 'west'] as const;
 const TAP = { px: 8, ms: 500 }; // a press that moves less and lasts less than this is a tap
 
 class MapScene extends Phaser.Scene {
@@ -34,6 +34,10 @@ class MapScene extends Phaser.Scene {
   private path: { x: number; y: number }[] = [];
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
   private zone: string | null = null;
+  private moving = false;
+  private sent = { key: '', at: 0 };
+  /** Other players online, drawn where the server last saw them and eased toward each update. */
+  private others = new Map<string, { p: Player; x: number; y: number; sprite: Phaser.GameObjects.Sprite }>();
 
   constructor() {
     super('map');
@@ -113,6 +117,7 @@ class MapScene extends Phaser.Scene {
     if (saved) this.start(saved);
     else showPicker();
 
+    connect();
     (window as unknown as { mapReadyMs: number }).mapReadyMs = Math.round(performance.now() - startedAt);
   }
 
@@ -133,6 +138,7 @@ class MapScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number) {
+    this.updateOthers(deltaMs);
     if (!this.player || pickerOpen()) return;
     const step = (SPEED * Math.min(deltaMs, 50)) / 1000;
     const k = this.keys;
@@ -157,6 +163,7 @@ class MapScene extends Phaser.Scene {
     }
     const facing = !dx && !dy ? this.facing : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
     this.facing = facing;
+    this.moving = !!(dx || dy);
     this.player.play(`${this.who}_${dx || dy ? 'walk' : 'idle'}_${facing}`, true);
     if (dx || dy) {
       this.endIntro();
@@ -177,6 +184,60 @@ class MapScene extends Phaser.Scene {
       cam.setScroll(cam.scrollX + (this.pos.x - width / 2 - cam.scrollX) * 0.2,
         cam.scrollY + (this.pos.y - 16 - height / 2 - cam.scrollY) * 0.2);
       this.clamp();
+    }
+    this.sendState();
+  }
+
+  /** Tell the world room where we are: on change, at most every SEND_MS (or now, after a reconnect). */
+  sendState(force = false) {
+    if (!this.player) return;
+    const me: Me = { char: this.who, x: Math.round(this.pos.x), y: Math.round(this.pos.y), dir: this.facing, moving: this.moving };
+    const key = JSON.stringify(me);
+    const now = performance.now();
+    if (!force && (key === this.sent.key || now - this.sent.at < SEND_MS)) return;
+    this.sent = { key, at: now };
+    net?.send({ t: 'me', ...me });
+  }
+
+  onNet(m: ServerMsg) {
+    if (m.t === 'welcome') {
+      this.clearOthers();
+      for (const p of m.players) this.upsertOther(p);
+      this.sendState(true);
+    } else if (m.t === 'player') this.upsertOther(m.p);
+    else {
+      this.others.get(m.id)?.sprite.destroy();
+      this.others.delete(m.id);
+    }
+  }
+
+  clearOthers() {
+    for (const o of this.others.values()) o.sprite.destroy();
+    this.others.clear();
+  }
+
+  private upsertOther(p: Player) {
+    const sh = manifest.spritesheets[`char_${p.char}`];
+    const o = this.others.get(p.id) ?? { p, x: p.x, y: p.y, sprite: this.add.sprite(p.x, p.y, `char_${p.char}`) };
+    o.p = p;
+    o.sprite.setOrigin(0.5, sh.feet / sh.frameHeight);
+    this.others.set(p.id, o);
+  }
+
+  private updateOthers(deltaMs: number) {
+    for (const o of this.others.values()) {
+      const ex = o.p.x - o.x, ey = o.p.y - o.y, d = Math.hypot(ex, ey);
+      // catch up faster the further behind; jump if far off (first sight, or a long gap)
+      const step = (Math.max(SPEED, d * 4) * Math.min(deltaMs, 50)) / 1000;
+      if (d <= step || d > 5 * 32) {
+        o.x = o.p.x;
+        o.y = o.p.y;
+      } else {
+        o.x += (ex / d) * step;
+        o.y += (ey / d) * step;
+      }
+      o.sprite.setPosition(Math.round(o.x), Math.round(o.y)).setDepth(this.depthAt(o.y))
+        .play(`${o.p.char}_${o.p.moving || d > 1 ? 'walk' : 'idle'}_${o.p.dir}`, true);
     }
   }
 
@@ -293,7 +354,12 @@ const game = new Phaser.Game({
 });
 
 let netStatus: Status = 'offline';
-connectWorld(() => {}, (s) => (netStatus = s)); // 3.2 draws the other players from these messages
+// connected from MapScene.create, once the character sprites exist to draw other players with
+let net: ReturnType<typeof connectWorld> | null = null;
+const connect = () => (net ??= connectWorld((m) => scene()?.onNet(m), (s) => {
+  netStatus = s;
+  if (s === 'offline') scene()?.clearOthers(); // stale until the next welcome
+}));
 
 // dev hooks for tests: step frames, read connection state
 if (import.meta.env.DEV) Object.assign(window, { game, net: () => netStatus });

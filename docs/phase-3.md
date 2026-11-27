@@ -62,6 +62,12 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
 
 - **3.1 built** (2026-11-27): `server/index.ts` (Worker + `World` room with hibernating websockets), `src/protocol.ts`, `src/net.ts` (reconnects after 1, 2, 4, 8, then every 10 s). Checked locally: two clients get the right online count, a closed client leaves the count, and the browser reconnects on its own after the server restarts. CI job `server` deploys once the Cloudflare secrets exist.
   - On Windows, a very long project path makes `wrangler dev` fail with `SQLITE_CANTOPEN`; pass `--persist-to <short folder>`.
+- **3.2 built** (2026-11-27), without names (those are 3.3):
+  - Protocol in `src/protocol.ts`. A phone sends `me` (character, position, facing, walking) when it changes, at most every 200 ms. The room answers with `welcome` (your id + everyone here), `player` (someone joined or moved) and `leave`.
+  - The server checks every message (`parseClient`: known character and direction, coordinates 0–10,000, at most 200 characters) and rebuilds it, so nothing extra reaches other phones. State faster than every 100 ms is ignored.
+  - Phones ping every 5 s; the room answers without waking up. A sweep every 5 s drops anyone silent for over 15 s, so a lost phone disappears within 15–20 s.
+  - Other players ease toward each update, faster the further behind they are, and jump if more than 5 tiles off. They walk or idle in their own direction and sort by depth like the player.
+  - Checked: `node scripts/world-check.mjs` (11 checks against `npm run server`, including the silence drop); a bot walking beside the player in the browser moved smoothly at 96 px/s; two browser tabs saw each other and the closed tab disappeared.
 
 ## Not in Phase 3
 

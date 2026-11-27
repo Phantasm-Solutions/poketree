@@ -5,4 +5,11 @@ export default tseslint.config(
   { ignores: ['dist', 'node_modules', '**/.wrangler'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // plain Node scripts
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: Object.fromEntries(['console', 'process', 'WebSocket', 'setTimeout', 'setInterval', 'clearInterval'].map((g) => [g, 'readonly'])),
+    },
+  },
 );

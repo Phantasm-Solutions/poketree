@@ -1,14 +1,10 @@
-// The six pickable characters (docs/phase-2.md); their sprite sheets are `char_<id>` in assets/manifest.json.
-export const CHARACTERS = [
-  { id: 'tennis_boy' },
-  { id: 'ponytail_girl' },
-  { id: 'football_teen' },
-  { id: 'runner' },
-  { id: 'club_dad' },
-  { id: 'hijabi_girl' },
-] as const;
+import { CHARACTER_IDS, type CharacterId } from './protocol';
 
-export type CharacterId = (typeof CHARACTERS)[number]['id'];
+// The six pickable characters (docs/phase-2.md); their sprite sheets are `char_<id>` in assets/manifest.json.
+// The id list lives in protocol.ts so the server can check it too.
+export const CHARACTERS = CHARACTER_IDS.map((id) => ({ id }));
+
+export type { CharacterId };
 
 const KEY = 'poketree.character';
 
