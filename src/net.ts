@@ -1,4 +1,4 @@
-import { PING, PING_MS, PONG, WORLD_PATH, type ClientMsg, type ServerMsg } from './protocol';
+import { MATCH_PATH, type MatchClientMsg, type MatchServerMsg, PING, PING_MS, PONG, WORLD_PATH, type ClientMsg, type ServerMsg } from './protocol';
 
 // Dev talks to `npm run server`; builds get the deployed URL from CI. No URL: play offline.
 const SERVER = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? 'ws://localhost:8787' : '');
@@ -39,4 +39,15 @@ export function connectWorld(onMsg: (m: ServerMsg) => void, onStatus: (s: Status
   };
   open();
   return { send };
+}
+
+/** The websocket to one match room. No reconnect yet (3.7): a drop ends the match. */
+export function connectMatch(match: string, key: string, onMsg: (m: MatchServerMsg) => void, onClose: (code: number) => void) {
+  const ws = new WebSocket(`${SERVER}${MATCH_PATH}${match}?key=${encodeURIComponent(key)}`);
+  ws.onmessage = (e) => onMsg(JSON.parse(e.data as string) as MatchServerMsg);
+  ws.onclose = (e) => onClose(e.code);
+  return {
+    send: (m: MatchClientMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)),
+    close: () => ws.close(),
+  };
 }

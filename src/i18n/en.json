@@ -57,5 +57,17 @@
   "nameNoun_15": "Panda",
   "playTennis": "Play tennis",
   "waitingForPlayer": "Waiting for a player… tap to cancel",
-  "pairedWith": "Match with {name}!"
+  "pairedWith": "Match with {name}!",
+  "swing": "Swing",
+  "firstTo": "First to 5 points",
+  "yourServe": "Your serve: press Swing",
+  "theirServe": "{name} serves",
+  "pointYou": "Your point!",
+  "pointThem": "Point to {name}",
+  "youWon": "You won!",
+  "youLost": "{name} won",
+  "forfeitWin": "{name} left. You win!",
+  "matchCancelled": "{name} didn't arrive",
+  "connectionLost": "Connection lost",
+  "backToClub": "Back to the club"
 }

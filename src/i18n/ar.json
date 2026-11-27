@@ -57,5 +57,17 @@
   "nameNoun_15": "الباندا",
   "playTennis": "العب التنس",
   "waitingForPlayer": "في انتظار لاعب… اضغط للإلغاء",
-  "pairedWith": "مباراة مع {name}!"
+  "pairedWith": "مباراة مع {name}!",
+  "swing": "اضرب",
+  "firstTo": "أول من يصل إلى 5 نقاط",
+  "yourServe": "إرسالك: اضغط اضرب",
+  "theirServe": "{name} يرسل",
+  "pointYou": "نقطة لك!",
+  "pointThem": "نقطة لـ{name}",
+  "youWon": "فزت!",
+  "youLost": "فاز {name}",
+  "forfeitWin": "غادر {name}. فزت!",
+  "matchCancelled": "{name} لم يصل",
+  "connectionLost": "انقطع الاتصال",
+  "backToClub": "العودة إلى النادي"
 }

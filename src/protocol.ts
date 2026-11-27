@@ -1,6 +1,8 @@
 // Messages between phones and the game server (server/). Shared so both sides agree on the shape.
 
 export const WORLD_PATH = '/world';
+/** A match room: `/match/<match id>?key=<this player's key>`. */
+export const MATCH_PATH = '/match/';
 
 /** Plain-text keepalive; the server answers 'pong' without waking the room. */
 export const PING = 'ping';
@@ -36,7 +38,35 @@ export type ServerMsg =
   | { t: 'player'; p: Player } // joined or changed
   | { t: 'leave'; id: string }
   | { t: 'queued'; on: boolean } // your place in the "Play tennis" queue, as the server sees it
-  | { t: 'paired'; match: string; side: 'a' | 'b'; opponent: Player };
+  | { t: 'paired'; match: string; key: string; side: 'a' | 'b'; opponent: Player };
+
+/** One player as the match room knows them. */
+export interface MatchPlayer { char: CharacterId; name: Name }
+
+/** Match room -> phone. `s` is the whole match 20 times a second, positions rounded to whole pixels. */
+export type MatchServerMsg =
+  | { t: 'start'; side: 'a' | 'b'; a: MatchPlayer; b: MatchPlayer }
+  | { t: 's'; tick: number; phase: 'countdown' | 'serve' | 'rally' | 'point' | 'over'; server: 'a' | 'b';
+      score: [number, number]; a: [x: number, y: number, swing: number]; b: [x: number, y: number, swing: number];
+      ball: [x: number, y: number, height: number] | null; point: 'a' | 'b' | null; winner: 'a' | 'b' | null; forfeit: boolean }
+  | { t: 'cancel' }; // the opponent never arrived
+
+/** Phone -> match room: which way you are pushing (each -1..1), or a swing. */
+export type MatchClientMsg = { t: 'move'; dx: number; dy: number } | { t: 'swing' };
+
+const unit = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= -1 && v <= 1;
+
+export function parseMatchClient(raw: unknown): MatchClientMsg | null {
+  if (typeof raw !== 'string' || raw.length > 100) return null;
+  try {
+    const m = JSON.parse(raw);
+    if (m?.t === 'swing') return { t: 'swing' };
+    if (m?.t === 'move' && unit(m.dx) && unit(m.dy)) return { t: 'move', dx: m.dx, dy: m.dy };
+  } catch {
+    // not JSON
+  }
+  return null;
+}
 
 /** Phone → server. */
 export type ClientMsg = ({ t: 'me' } & Me) | { t: 'queue'; on: boolean };

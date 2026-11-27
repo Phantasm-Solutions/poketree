@@ -7,6 +7,7 @@ import { myName, nameText, randomName, saveName } from './names';
 import { connectWorld, type Status } from './net';
 import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg } from './protocol';
 import { integerFit } from './scale';
+import { TennisScene, matchLabels } from './tennisScene';
 import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
 
 const url = (p: string) => import.meta.env.BASE_URL + p;
@@ -223,7 +224,10 @@ class MapScene extends Phaser.Scene {
     } else if (m.t === 'queued') setQueued(m.on);
     else {
       setQueued(false);
-      showPlace(t('pairedWith').replace('{name}', nameText(m.opponent.name))); // 3.6 opens the match here
+      showPlace(t('pairedWith').replace('{name}', nameText(m.opponent.name)));
+      this.path = [];
+      this.scene.sleep();
+      this.scene.launch('tennis', { match: m.match, key: m.key, side: m.side, opponent: m.opponent });
     }
   }
 
@@ -393,7 +397,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.NONE, zoom: fit.zoom },
   // Phaser drops to 6 parallel downloads on Android; the map's ~25 small files load faster all at once.
   loader: { maxParallelDownloads: 32 },
-  scene: MapScene,
+  scene: [MapScene, TennisScene],
 });
 
 let netStatus: Status = 'offline';
@@ -457,6 +461,12 @@ function updatePlay() {
   b.classList.toggle('waiting', queued);
 }
 el('play').addEventListener('click', () => net?.send({ t: 'queue', on: !queued }));
+const tennis = () => game.scene.getScene('tennis') as TennisScene;
+el('swing').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); // no focus or double-tap zoom: a swing must land at once
+  tennis().swing();
+});
+el('match-back').addEventListener('click', () => tennis().leave());
 
 let placeTimer = 0;
 function showPlace(text: string) {
@@ -475,6 +485,7 @@ const labels = () => {
   el('change').setAttribute('aria-label', t('changeCharacter'));
   el('change').title = t('changeCharacter');
   el('pick-title').textContent = t('pickTitle');
+  matchLabels();
   updatePlay();
   el('name-title').textContent = t('yourName');
   el('reroll').setAttribute('aria-label', t('anotherName'));

@@ -9,7 +9,7 @@ export default tseslint.config(
     // plain Node scripts
     files: ['scripts/**/*.mjs'],
     languageOptions: {
-      globals: Object.fromEntries(['console', 'process', 'WebSocket', 'setTimeout', 'setInterval', 'clearInterval'].map((g) => [g, 'readonly'])),
+      globals: Object.fromEntries(['console', 'process', 'WebSocket', 'setTimeout', 'setInterval', 'clearInterval', 'Promise'].map((g) => [g, 'readonly'])),
     },
   },
 );

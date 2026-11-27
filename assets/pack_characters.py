@@ -7,37 +7,11 @@ from PIL import Image
 # Usage: python assets/pack_characters.py <repo root>
 root = sys.argv[1]
 A = lambda *p: os.path.join(root, *p)
-CHARS = {  # game id -> PixelLab character id (docs/phase-2.md)
-    "tennis_boy": "9026418d-409b-41fa-9cbf-de875b4169b5",
-    "ponytail_girl": "a70af0d0-a816-452b-afab-d0a62bcc4e44",
-    "football_teen": "b615bf5d-3ec2-467d-b271-630d7429e2e9",
-    "runner": "340c6c9e-5eeb-4f17-80c3-4e9958c87f50",
-    "club_dad": "2c280003-e7b1-4aaf-9a85-8320d0095028",
-    "hijabi_girl": "d2abf6ee-eb4a-445a-b9c2-99a18b99b3e5",  # v2: orange outfit (no purple on the palette)
-}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pack_characters_lib import CHARS, reduce  # noqa: E402
+
 DIRS = ["south", "east", "north", "west"]
 ANIMS = ["idle", "walk"]
-pal = [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) for h in open(A("assets/palette.hex")).read().split() if len(h) == 6]
-cache = {}
-
-
-def reduce(im):
-    """Every pixel to the nearest palette colour; alpha to fully on or off."""
-    im = im.convert("RGBA")
-    px = im.load()
-    for y in range(im.height):
-        for x in range(im.width):
-            r, g, b, a = px[x, y]
-            if a < 128:
-                px[x, y] = (0, 0, 0, 0)
-                continue
-            c = cache.get((r, g, b))
-            if c is None:
-                c = cache[(r, g, b)] = min(pal, key=lambda p: (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2)
-            px[x, y] = c + (255,)
-    return im
-
-
 sheets = {}
 for name, pid in CHARS.items():
     os.makedirs(A("assets/raw/characters"), exist_ok=True)
@@ -71,5 +45,5 @@ for name, pid in CHARS.items():
     print(name, sheet.size, "cell", (cw, ch), "feet", feet, {k: len(v) for k, v in zip([f"{a}_{d}" for a in ANIMS for d in DIRS], rows)})
 
 m = json.load(open(A("assets/manifest.json")))
-m["spritesheets"] = sheets
+m.setdefault("spritesheets", {}).update(sheets)  # keeps the swing sheets (pack_swings.py)
 json.dump(m, open(A("assets/manifest.json"), "w"), indent=2)

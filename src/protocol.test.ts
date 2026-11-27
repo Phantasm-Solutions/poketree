@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import manifest from '../assets/manifest.json';
-import { TENNIS_COURTS, parseClient } from './protocol';
+import { TENNIS_COURTS, parseClient, parseMatchClient } from './protocol';
 
 const ok = { t: 'me', char: 'runner', name: [3, 15], x: 10, y: 20, dir: 'east', moving: true };
 const raw = (o: object) => JSON.stringify(o);
@@ -43,5 +43,20 @@ describe('TENNIS_COURTS', () => {
       { layers: { name: string; objects?: { name: string; x: number; y: number; width: number; height: number }[] }[] };
     const z = map.layers.find((l) => l.name === 'zones')!.objects!.find((o) => o.name === 'tennis_courts')!;
     expect({ x: z.x, y: z.y, width: z.width, height: z.height }).toEqual(TENNIS_COURTS);
+  });
+});
+
+describe('parseMatchClient', () => {
+  it('accepts moves within -1..1 and swings, rebuilt without extra fields', () => {
+    expect(parseMatchClient(JSON.stringify({ t: 'move', dx: -1, dy: 0.5, x: 9 }))).toEqual({ t: 'move', dx: -1, dy: 0.5 });
+    expect(parseMatchClient(JSON.stringify({ t: 'swing', power: 99 }))).toEqual({ t: 'swing' });
+  });
+
+  it.each([
+    ['too fast', { t: 'move', dx: 2, dy: 0 }],
+    ['not a number', { t: 'move', dx: '1', dy: 0 }],
+    ['unknown', { t: 'score', a: 5 }],
+  ])('rejects %s', (_n, m) => {
+    expect(parseMatchClient(JSON.stringify(m))).toBeNull();
   });
 });

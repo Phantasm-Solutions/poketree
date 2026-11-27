@@ -1,17 +1,28 @@
 import { DurableObject } from 'cloudflare:workers';
-import { DROP_MS, PING, PING_MS, PONG, type Player, type ServerMsg, WORLD_PATH, atCourts, parseClient } from '../src/protocol';
+import { DROP_MS, MATCH_PATH, PING, PING_MS, PONG, type Player, type ServerMsg, WORLD_PATH, atCourts, parseClient } from '../src/protocol';
+import { Match, type MatchEnv } from './match';
 
-interface Env {
+export { Match };
+
+interface Env extends MatchEnv {
   WORLD: DurableObjectNamespace<World>;
+  MATCH: DurableObjectNamespace<Match>;
 }
+
+const CLUB = 'ngsc'; // one club for now; more clubs get their own world room
 
 export default {
   fetch(req: Request, env: Env): Response | Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === WORLD_PATH) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-      // One world room for the club for now; more clubs get their own room name.
-      return env.WORLD.get(env.WORLD.idFromName('ngsc')).fetch(req);
+      return env.WORLD.get(env.WORLD.idFromName(CLUB)).fetch(req);
+    }
+    if (url.pathname.startsWith(MATCH_PATH)) {
+      if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+      const id = url.pathname.slice(MATCH_PATH.length);
+      if (!/^[0-9a-f-]{36}$/.test(id)) return new Response('no such match', { status: 404 });
+      return env.MATCH.get(env.MATCH.idFromName(id)).fetch(req);
     }
     return new Response('poketree server', { status: url.pathname === '/' ? 200 : 404 });
   },
@@ -42,7 +53,7 @@ export class World extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): void {
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const seat = ws.deserializeAttachment() as Seat;
     if (seat.gone) return;
     const now = Date.now();
@@ -55,14 +66,14 @@ export class World extends DurableObject<Env> {
       if (seat.queued && !atCourts(m.x, m.y)) this.setQueued(ws, seat, false); // walked off the courts
     } else if (m?.t === 'queue') {
       // only players standing at the courts can queue; anything else just confirms "not queued"
-      if (m.on && seat.p && atCourts(seat.p.x, seat.p.y)) return this.queue(ws, seat);
+      if (m.on && seat.p && atCourts(seat.p.x, seat.p.y)) return await this.queue(ws, seat);
       this.setQueued(ws, seat, false);
     }
     ws.serializeAttachment(seat);
   }
 
   /** Pair with whoever has waited longest, or wait. */
-  private queue(ws: WebSocket, seat: Seat) {
+  private async queue(ws: WebSocket, seat: Seat) {
     let other: { ws: WebSocket; seat: Seat } | null = null;
     for (const w of this.ctx.getWebSockets()) {
       const s = w.deserializeAttachment() as Seat | null;
@@ -70,13 +81,16 @@ export class World extends DurableObject<Env> {
     }
     if (!other) return this.setQueued(ws, seat, true);
     const match = crypto.randomUUID();
-    // the one who waited serves first (side a, the south end)
     other.seat.queued = undefined;
     seat.queued = undefined;
     other.ws.serializeAttachment(other.seat);
     ws.serializeAttachment(seat);
-    this.send(other.ws, { t: 'paired', match, side: 'a', opponent: seat.p! });
-    this.send(ws, { t: 'paired', match, side: 'b', opponent: other.seat.p! });
+    // the one who waited serves first (side a, the south end); each phone gets a key only it can join with
+    const a = { seat: other.seat, key: crypto.randomUUID() }, b = { seat, key: crypto.randomUUID() };
+    const player = (x: typeof a) => ({ char: x.seat.p!.char, name: x.seat.p!.name, key: x.key, device: x.seat.id }); // 3.7: real device id
+    await this.env.MATCH.get(this.env.MATCH.idFromName(match)).setup({ club: CLUB, players: { a: player(a), b: player(b) } });
+    this.send(other.ws, { t: 'paired', match, key: a.key, side: 'a', opponent: seat.p! });
+    this.send(ws, { t: 'paired', match, key: b.key, side: 'b', opponent: other.seat.p! });
   }
 
   private setQueued(ws: WebSocket, seat: Seat, on: boolean) {

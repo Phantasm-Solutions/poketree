@@ -131,6 +131,72 @@
         "walk_west": 6
       },
       "feet": 45
+    },
+    "swing_tennis_boy": {
+      "path": "sprites/swing_tennis_boy.png",
+      "frameWidth": 72,
+      "frameHeight": 72,
+      "columns": 8,
+      "frames": {
+        "swing_south": 8,
+        "swing_north": 8
+      },
+      "feet": 58
+    },
+    "swing_ponytail_girl": {
+      "path": "sprites/swing_ponytail_girl.png",
+      "frameWidth": 72,
+      "frameHeight": 72,
+      "columns": 8,
+      "frames": {
+        "swing_south": 8,
+        "swing_north": 8
+      },
+      "feet": 58
+    },
+    "swing_football_teen": {
+      "path": "sprites/swing_football_teen.png",
+      "frameWidth": 72,
+      "frameHeight": 72,
+      "columns": 8,
+      "frames": {
+        "swing_south": 8,
+        "swing_north": 7
+      },
+      "feet": 59
+    },
+    "swing_runner": {
+      "path": "sprites/swing_runner.png",
+      "frameWidth": 72,
+      "frameHeight": 72,
+      "columns": 8,
+      "frames": {
+        "swing_south": 8,
+        "swing_north": 8
+      },
+      "feet": 59
+    },
+    "swing_club_dad": {
+      "path": "sprites/swing_club_dad.png",
+      "frameWidth": 72,
+      "frameHeight": 72,
+      "columns": 8,
+      "frames": {
+        "swing_south": 8,
+        "swing_north": 8
+      },
+      "feet": 59
+    },
+    "swing_hijabi_girl": {
+      "path": "sprites/swing_hijabi_girl.png",
+      "frameWidth": 72,
+      "frameHeight": 72,
+      "columns": 8,
+      "frames": {
+        "swing_south": 8,
+        "swing_north": 8
+      },
+      "feet": 57
     }
   }
 }
