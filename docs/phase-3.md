@@ -1,0 +1,63 @@
+# Phase 3 · Play together: tennis — task list
+
+Status: **awaiting approval** (2026-11-27).
+
+Goal: players see each other on the map and play tennis with whoever is at the court.
+
+Done when:
+
+- [ ] Two phones on mobile data play a full match with no visible desync.
+- [ ] A player who drops mid-match rejoins within 15 seconds, or the match ends cleanly.
+- [ ] 30 players roam the map at once without lag.
+
+## Game server (the stack decision this phase owns)
+
+**Cloudflare Workers with Durable Objects**, written in TypeScript in the same repo.
+
+- **Rooms:**
+  - One Durable Object is the shared world for the club: who is online, where they are, which character.
+  - One Durable Object per tennis match: it runs the ball and the score at 20 ticks a second.
+  - Phones connect over WebSockets.
+- **Why:**
+  - It is the only free option that runs a server-side game loop.
+  - Supabase (already approved) has no long-running process.
+  - The other common hosts (Fly.io, Render) either cost money or sleep when idle, which breaks a live match.
+  - It's TypeScript, so the tennis rules are one file shared by the server and the phone.
+- **Cost:** $0 on the Workers Free plan for the demo. The free plan allows about 100,000 requests a day, and every 20 WebSocket messages count as one. With 30 people online for an hour that's fine. Steady daily use by the club would need Workers Paid at **$5/month**, which I'll flag before it's needed.
+- **What you need to do:** create a free Cloudflare account and add an API token as a GitHub secret, so CI can deploy the server. I'll walk you through it; I won't enter any keys myself.
+- **Results:** the match room writes the result to Supabase `matches` with a server-only key (a Cloudflare secret, never in the repo or on the phone).
+
+## Slices, in build order
+
+| # | Slice | What ships |
+|---|---|---|
+| 3.1 | Server skeleton | Worker + world room, deployed by CI to a `*.workers.dev` URL; local dev with `wrangler dev`. The client connects and reconnects on drop. |
+| 3.2 | Shared world | Everyone online appears on the map with their character, name and walk animation. Phones send their position when it changes (at most 5 times a second); others are smoothed between updates. Players are dropped when they leave or after 15 s of silence. |
+| 3.3 | Names | No typing, because children use this: each player gets a generated name from two word lists, for example "Swift Falcon" / "الصقر السريع". There's a button to roll another. Names show above characters. |
+| 3.4 | `matches` table | Migration: `club_id`, two player names and device ids, score, winner, start and end time. Row-level security: nothing is readable from phones yet, and the server writes with its own key. A test shows club A's rows can't be read as club B. |
+| 3.5 | Pairing | Walking onto the tennis courts shows a "Play tennis" button. Pressing it joins a queue at the courts, and the first two waiting are paired into a match room. Leaving the courts or pressing again cancels. |
+| 3.6 | Tennis | A separate screen: top-down court, one player at each end. Move by tap/drag or arrow keys, swing with a button or Space. The ball and score come only from the server, and phones send inputs only. First to 5 points. The rules are in a shared `src/tennis.ts`, tested on their own. |
+| 3.7 | Drop and rejoin | Each phone keeps a device id. If a player drops, the match pauses for 15 s; reconnecting with the same id resumes it. Otherwise the opponent wins by forfeit and both return to the map. |
+| 3.8 | Load and phone checks | A script runs 30 bot players roaming the map against the deployed server while a real phone plays. Then two real phones on mobile data play a full match. |
+
+### Decided (delegated)
+
+- **No `presence` table yet.** Who is online lives in the world room's memory. The plan's `presence` table belongs to Phase 4 (the on-site marker).
+- **Device id:** a random id kept on the phone, like the character pick. It is not an account and holds no personal data.
+- **No chat, no free-text names**, per the children rule.
+- **Same speed for everyone.** Tennis movement and ball speed are fixed by the server.
+
+## Art (3.6) — needs approval before generating
+
+| Asset | Tool | Cost |
+|---|---|---|
+| Swing animation for all six characters, facing north and south (the two ends of the court): "swinging a tennis racket, forehand" | `animate_character`, v3, 8 frames | about 2 per character (1 per direction) = **12** |
+| Racket in hand during the swing | drawn by PixelLab as part of the swing animation | — |
+| Ball and its shadow | script-drawn on the palette (6 × 6 px) | free |
+| Court for the match screen | the existing hard court sprite, scaled up 2× | free |
+
+If the racket doesn't come out clearly, each redo is 1 generation per direction. PixelLab has about 9,000 generations left this cycle.
+
+## Not in Phase 3
+
+Points/GR for matches (Phase 6), the on-site marker (Phase 4), sign-in (Phase 5). Matches are saved now so Phase 6 can count them.
