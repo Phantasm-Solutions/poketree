@@ -4,10 +4,10 @@ import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera
 import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './characters';
 import { type Key, getLang, isRtl, setLang, t } from './i18n';
 import { myName, nameText, randomName, saveName } from './names';
-import { connectWorld, type Status } from './net';
+import { connectWorld, matchLive, type Status } from './net';
 import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg } from './protocol';
 import { integerFit } from './scale';
-import { TennisScene, matchLabels } from './tennisScene';
+import { type MatchStart, TennisScene, forgetMatch, matchLabels, rememberMatch, savedMatch } from './tennisScene';
 import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
 
 const url = (p: string) => import.meta.env.BASE_URL + p;
@@ -126,6 +126,9 @@ class MapScene extends Phaser.Scene {
     else showPicker();
 
     connect();
+    // back into a match this tab was playing before a reload, if the room still holds it for us
+    const m = savedMatch();
+    if (m && saved) void matchLive(m.match, m.key).then((live) => (live ? this.openMatch(m) : forgetMatch()));
     (window as unknown as { mapReadyMs: number }).mapReadyMs = Math.round(performance.now() - startedAt);
   }
 
@@ -225,10 +228,15 @@ class MapScene extends Phaser.Scene {
     else {
       setQueued(false);
       showPlace(t('pairedWith').replace('{name}', nameText(m.opponent.name)));
-      this.path = [];
-      this.scene.sleep();
-      this.scene.launch('tennis', { match: m.match, key: m.key, side: m.side, opponent: m.opponent });
+      this.openMatch({ match: m.match, key: m.key, side: m.side, opponent: m.opponent });
     }
+  }
+
+  openMatch(m: MatchStart) {
+    rememberMatch(m);
+    this.path = [];
+    this.scene.sleep();
+    this.scene.launch('tennis', m);
   }
 
   clearOthers() {

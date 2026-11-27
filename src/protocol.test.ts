@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import manifest from '../assets/manifest.json';
-import { TENNIS_COURTS, parseClient, parseMatchClient } from './protocol';
+import { TENNIS_COURTS, parseClient, parseMatchClient, validDevice } from './protocol';
 
 const ok = { t: 'me', char: 'runner', name: [3, 15], x: 10, y: 20, dir: 'east', moving: true };
 const raw = (o: object) => JSON.stringify(o);
@@ -58,5 +58,12 @@ describe('parseMatchClient', () => {
     ['unknown', { t: 'score', a: 5 }],
   ])('rejects %s', (_n, m) => {
     expect(parseMatchClient(JSON.stringify(m))).toBeNull();
+  });
+});
+
+describe('validDevice', () => {
+  it('accepts random ids and nothing else', () => {
+    expect(validDevice(crypto.randomUUID())).toBe(true);
+    for (const bad of ['', 'short', 'a b c d e f g h', 'x'.repeat(65), '<script>alert(1)</script>', 42]) expect(validDevice(bad)).toBe(false);
   });
 });

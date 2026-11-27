@@ -3,7 +3,7 @@ import manifest from '../assets/manifest.json';
 import { ZOOMS, fitLevel } from './camera';
 import { t } from './i18n';
 import { nameText } from './names';
-import { connectMatch } from './net';
+import { type MatchLink, connectMatch } from './net';
 import type { CharacterId, MatchPlayer, MatchServerMsg, Player } from './protocol';
 import { COURT, type Side, other } from './tennis';
 
@@ -70,7 +70,7 @@ export class TennisScene extends Phaser.Scene {
     showHud(true);
     setStatus(t('firstTo'));
     el('match-score').textContent = '';
-    this.conn = connectMatch(this.start.match, this.start.key, (m) => this.onMsg(m), () => this.onClosed());
+    this.conn = connectMatch(this.start.match, this.start.key, (m) => this.onMsg(m), (l) => this.onLink(l));
   }
 
   swing() {
@@ -80,6 +80,7 @@ export class TennisScene extends Phaser.Scene {
   /** Leave the match screen (after it ended, or to give up while waiting). */
   leave() {
     this.conn?.close();
+    forgetMatch();
     showHud(false);
     this.scene.stop();
     this.scene.wake('map');
@@ -99,8 +100,10 @@ export class TennisScene extends Phaser.Scene {
     }
   }
 
-  private onClosed() {
-    if (!this.ended) this.finish(t('connectionLost'));
+  private onLink(l: MatchLink) {
+    if (this.ended) return;
+    if (l === 'retrying') setStatus(t('reconnecting'));
+    else if (l === 'gone') this.finish(t('connectionLost'));
   }
 
   private finish(text: string) {
@@ -137,6 +140,7 @@ export class TennisScene extends Phaser.Scene {
       over: s.winner === me ? t(s.forfeit ? 'forfeitWin' : 'youWon').replace('{name}', themName) : t('youLost').replace('{name}', themName),
     };
     if (s.phase === 'over') this.finish(status.over);
+    else if (s.paused === them) setStatus(t('theyDropped').replace('{name}', themName).replace('{n}', String(s.wait)));
     else setStatus(status[s.phase]);
   }
 
@@ -218,6 +222,35 @@ export class TennisScene extends Phaser.Scene {
     g.fillStyle(0x3f8f3a).fillCircle(4, 4, 4).fillStyle(0xb5dc7a).fillCircle(4, 4, 3).generateTexture('ball', 8, 8);
     g.clear().fillStyle(0x1e2430, 0.45).fillEllipse(4, 2, 8, 4).generateTexture('ball_shadow', 8, 4);
     g.destroy();
+  }
+}
+
+/** The match in progress is kept for this tab, so a reload (or a phone reopening the tab) goes back into it. */
+const MATCH_KEY = 'poketree.match';
+const KEEP_MS = 30 * 60_000;
+
+export function rememberMatch(m: MatchStart) {
+  try {
+    sessionStorage.setItem(MATCH_KEY, JSON.stringify({ ...m, at: Date.now() }));
+  } catch {
+    // not kept: a reload just returns to the map
+  }
+}
+
+export function savedMatch(): MatchStart | null {
+  try {
+    const m = JSON.parse(sessionStorage.getItem(MATCH_KEY) ?? 'null') as (MatchStart & { at: number }) | null;
+    return m && Date.now() - m.at < KEEP_MS ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetMatch() {
+  try {
+    sessionStorage.removeItem(MATCH_KEY);
+  } catch {
+    // nothing kept
   }
 }
 

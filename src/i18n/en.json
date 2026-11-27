@@ -69,5 +69,7 @@
   "forfeitWin": "{name} left. You win!",
   "matchCancelled": "{name} didn't arrive",
   "connectionLost": "Connection lost",
-  "backToClub": "Back to the club"
+  "backToClub": "Back to the club",
+  "reconnecting": "Reconnecting…",
+  "theyDropped": "{name} lost connection. Waiting {n} s…"
 }

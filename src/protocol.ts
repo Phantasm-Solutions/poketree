@@ -1,8 +1,13 @@
 // Messages between phones and the game server (server/). Shared so both sides agree on the shape.
 
 export const WORLD_PATH = '/world';
-/** A match room: `/match/<match id>?key=<this player's key>`. */
+/** A match room: `/match/<match id>?key=<this player's key>&device=<device id>`; without a websocket it answers 200 while the match is on. */
 export const MATCH_PATH = '/match/';
+/** How long a match waits for a dropped player to come back before the other wins. */
+export const REJOIN_MS = 15_000;
+
+/** Device ids are random ids made on the phone (src/device.ts); anything else is not one. */
+export const validDevice = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(v);
 
 /** Plain-text keepalive; the server answers 'pong' without waking the room. */
 export const PING = 'ping';
@@ -48,7 +53,8 @@ export type MatchServerMsg =
   | { t: 'start'; side: 'a' | 'b'; a: MatchPlayer; b: MatchPlayer }
   | { t: 's'; tick: number; phase: 'countdown' | 'serve' | 'rally' | 'point' | 'over'; server: 'a' | 'b';
       score: [number, number]; a: [x: number, y: number, swing: number]; b: [x: number, y: number, swing: number];
-      ball: [x: number, y: number, height: number] | null; point: 'a' | 'b' | null; winner: 'a' | 'b' | null; forfeit: boolean }
+      ball: [x: number, y: number, height: number] | null; point: 'a' | 'b' | null; winner: 'a' | 'b' | null; forfeit: boolean;
+      paused: 'a' | 'b' | null; wait: number } // paused: that side dropped; wait: seconds left for them to come back
   | { t: 'cancel' }; // the opponent never arrived
 
 /** Phone -> match room: which way you are pushing (each -1..1), or a swing. */

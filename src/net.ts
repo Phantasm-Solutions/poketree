@@ -1,4 +1,5 @@
-import { MATCH_PATH, type MatchClientMsg, type MatchServerMsg, PING, PING_MS, PONG, WORLD_PATH, type ClientMsg, type ServerMsg } from './protocol';
+import { deviceId } from './device';
+import { MATCH_PATH, type MatchClientMsg, type MatchServerMsg, PING, PING_MS, PONG, REJOIN_MS, WORLD_PATH, type ClientMsg, type ServerMsg } from './protocol';
 
 // Dev talks to `npm run server`; builds get the deployed URL from CI. No URL: play offline.
 const SERVER = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? 'ws://localhost:8787' : '');
@@ -20,7 +21,7 @@ export function connectWorld(onMsg: (m: ServerMsg) => void, onStatus: (s: Status
 
   const open = () => {
     onStatus('connecting');
-    ws = new WebSocket(SERVER + WORLD_PATH);
+    ws = new WebSocket(`${SERVER}${WORLD_PATH}?device=${deviceId()}`);
     ws.onopen = () => {
       tries = 0;
       ping = window.setInterval(() => ws?.send(PING), PING_MS);
@@ -41,13 +42,50 @@ export function connectWorld(onMsg: (m: ServerMsg) => void, onStatus: (s: Status
   return { send };
 }
 
-/** The websocket to one match room. No reconnect yet (3.7): a drop ends the match. */
-export function connectMatch(match: string, key: string, onMsg: (m: MatchServerMsg) => void, onClose: (code: number) => void) {
-  const ws = new WebSocket(`${SERVER}${MATCH_PATH}${match}?key=${encodeURIComponent(key)}`);
-  ws.onmessage = (e) => onMsg(JSON.parse(e.data as string) as MatchServerMsg);
-  ws.onclose = (e) => onClose(e.code);
+const matchUrl = (match: string, key: string) => `${SERVER}${MATCH_PATH}${match}?key=${encodeURIComponent(key)}&device=${deviceId()}`;
+
+/** Is this match still on, and still ours to rejoin? (A network error counts as "maybe": keep trying.) */
+export async function matchLive(match: string, key: string): Promise<boolean> {
+  try {
+    return (await fetch(matchUrl(match, key).replace(/^ws/, 'http'))).ok;
+  } catch {
+    return true;
+  }
+}
+
+export type MatchLink = 'open' | 'retrying' | 'gone';
+
+/**
+ * The websocket to one match room. After a drop it keeps trying for REJOIN_MS, as long as the room says the match is
+ * still on; the room holds the match for us meanwhile.
+ */
+export function connectMatch(match: string, key: string, onMsg: (m: MatchServerMsg) => void, onLink: (l: MatchLink) => void) {
+  let ws: WebSocket;
+  let stopped = false;
+  let droppedAt = 0;
+  const open = () => {
+    ws = new WebSocket(matchUrl(match, key));
+    ws.onopen = () => {
+      droppedAt = 0;
+      onLink('open');
+    };
+    ws.onmessage = (e) => onMsg(JSON.parse(e.data as string) as MatchServerMsg);
+    ws.onclose = async (e) => {
+      if (stopped) return;
+      // 1000: the room ended the match (or called it off); 4001: this match was opened again elsewhere
+      if (e.code === 1000 || e.code === 4001) return onLink('gone');
+      droppedAt ||= Date.now();
+      if (Date.now() - droppedAt > REJOIN_MS || !(await matchLive(match, key))) return onLink('gone');
+      onLink('retrying');
+      setTimeout(open, 1000);
+    };
+  };
+  open();
   return {
     send: (m: MatchClientMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)),
-    close: () => ws.close(),
+    close: () => {
+      stopped = true;
+      ws.close();
+    },
   };
 }

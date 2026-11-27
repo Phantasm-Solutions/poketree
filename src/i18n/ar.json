@@ -69,5 +69,7 @@
   "forfeitWin": "غادر {name}. فزت!",
   "matchCancelled": "{name} لم يصل",
   "connectionLost": "انقطع الاتصال",
-  "backToClub": "العودة إلى النادي"
+  "backToClub": "العودة إلى النادي",
+  "reconnecting": "جارٍ إعادة الاتصال…",
+  "theyDropped": "انقطع اتصال {name}. ننتظر {n} ث…"
 }

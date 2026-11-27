@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { type MatchPlayer, type MatchServerMsg, parseMatchClient } from '../src/protocol';
+import { type MatchPlayer, type MatchServerMsg, REJOIN_MS, parseMatchClient } from '../src/protocol';
 import { type Input, NO_INPUT, type Side, TICK_HZ, type TennisState, ballHeight, newMatch, other, step } from '../src/tennis';
 
 export interface MatchEnv {
@@ -26,6 +26,8 @@ export class Match extends DurableObject<MatchEnv> {
   private startedAt = 0;
   private forfeit = false;
   private done = false;
+  /** Players who dropped mid-match, and until when we wait for them. */
+  private away: Partial<Record<Side, number>> = {};
 
   /** Called by the world room (RPC) before it tells the two phones where to go. */
   async setup(info: MatchSetup): Promise<void> {
@@ -35,9 +37,13 @@ export class Match extends DurableObject<MatchEnv> {
 
   async fetch(req: Request): Promise<Response> {
     this.setupInfo ??= await this.ctx.storage.get<MatchSetup>('setup');
-    const key = new URL(req.url).searchParams.get('key');
-    const side = (['a', 'b'] as const).find((s) => this.setupInfo?.players[s].key === key);
-    if (!side || this.done) return new Response('not your match', { status: 403 });
+    const q = new URL(req.url).searchParams;
+    // the key from pairing and the same phone's device id: a dropped player can come back, nobody else can get in
+    const side = (['a', 'b'] as const).find((s) => this.setupInfo?.players[s].key === q.get('key')
+      && this.setupInfo.players[s].device === q.get('device'));
+    if (!side || this.done) return new Response('not your match', { status: side ? 410 : 403 });
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('on'); // "is my match still on?"
+    delete this.away[side];
     const { 0: client, 1: ws } = new WebSocketPair();
     ws.accept();
     this.socks[side]?.close(4001, 'replaced');
@@ -72,29 +78,49 @@ export class Match extends DurableObject<MatchEnv> {
     else if (m?.t === 'swing') this.inputs[side].swing = true;
   }
 
-  // shortcut: a drop loses at once; 3.7 pauses for 15 s and lets the player rejoin
+  /** A drop pauses the match; the player has REJOIN_MS to come back with the same key and device. */
   private onClose(side: Side, ws: WebSocket) {
     if (this.socks[side] !== ws) return; // an old socket that was replaced
     delete this.socks[side];
     if (this.done || !this.loop) return;
-    this.state.phase = 'over';
-    this.state.winner = other(side);
-    this.forfeit = true;
-    this.tick();
+    this.away[side] = Date.now() + REJOIN_MS;
+    this.inputs[side] = { ...NO_INPUT };
   }
 
   private tick() {
     const s = this.state;
-    step(s, this.inputs);
-    this.inputs.a.swing = this.inputs.b.swing = false; // a swing is one press
+    const now = Date.now();
+    const gone = (['a', 'b'] as const).filter((x) => this.away[x] !== undefined).sort((x, y) => this.away[x]! - this.away[y]!);
+    if (gone.length && now >= this.away[gone[0]]!) {
+      // didn't come back in time: the other player wins (if both are away, whoever dropped first loses)
+      s.phase = 'over';
+      s.winner = other(gone[0]);
+      this.forfeit = true;
+      this.away = {};
+    } else if (gone.length) {
+      this.pausedTicks += 1; // the match clock stays still; tell the other player twice a second
+      if (this.pausedTicks % (TICK_HZ / 2) === 0) this.broadcast(this.snapshot(gone[0], now));
+      return;
+    } else {
+      step(s, this.inputs);
+      this.inputs.a.swing = this.inputs.b.swing = false; // a swing is one press
+    }
+    this.broadcast(this.snapshot(null, now));
+    if (s.phase === 'over' && !this.done) void this.finish();
+  }
+
+  private pausedTicks = 0;
+
+  private snapshot(paused: Side | null, now: number): MatchServerMsg {
+    const s = this.state;
     const r = Math.round;
-    this.broadcast({
+    return {
       t: 's', tick: s.tick, phase: s.phase, server: s.server, score: [s.score.a, s.score.b],
       a: [r(s.a.x), r(s.a.y), s.a.swing], b: [r(s.b.x), r(s.b.y), s.b.swing],
       ball: s.ball && [r(s.ball.x), r(s.ball.y), r(ballHeight(s.ball))],
       point: s.phase === 'point' ? s.lastPoint!.to : null, winner: s.winner, forfeit: this.forfeit,
-    });
-    if (s.phase === 'over' && !this.done) void this.finish();
+      paused, wait: paused ? Math.ceil((this.away[paused]! - now) / 1000) : 0,
+    };
   }
 
   private async finish() {

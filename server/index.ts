@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { DROP_MS, MATCH_PATH, PING, PING_MS, PONG, type Player, type ServerMsg, WORLD_PATH, atCourts, parseClient } from '../src/protocol';
+import { DROP_MS, MATCH_PATH, PING, PING_MS, PONG, type Player, type ServerMsg, WORLD_PATH, atCourts, parseClient, validDevice } from '../src/protocol';
 import { Match, type MatchEnv } from './match';
 
 export { Match };
@@ -12,24 +12,28 @@ interface Env extends MatchEnv {
 const CLUB = 'ngsc'; // one club for now; more clubs get their own world room
 
 export default {
-  fetch(req: Request, env: Env): Response | Promise<Response> {
+  async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === WORLD_PATH) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
       return env.WORLD.get(env.WORLD.idFromName(CLUB)).fetch(req);
     }
     if (url.pathname.startsWith(MATCH_PATH)) {
-      if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-      const id = url.pathname.slice(MATCH_PATH.length);
+      const id = url.pathname.slice(MATCH_PATH.length); // a plain request asks whether the match is still on
       if (!/^[0-9a-f-]{36}$/.test(id)) return new Response('no such match', { status: 404 });
-      return env.MATCH.get(env.MATCH.idFromName(id)).fetch(req);
+      const res = await env.MATCH.get(env.MATCH.idFromName(id)).fetch(req);
+      if (res.webSocket) return res;
+      // the status answer is read by the game page, which is on another origin; it says only "on" or not
+      const open = new Response(res.body, res);
+      open.headers.set('Access-Control-Allow-Origin', '*');
+      return open;
     }
     return new Response('poketree server', { status: url.pathname === '/' ? 200 : 404 });
   },
 } satisfies ExportedHandler<Env>;
 
 /** Kept on each socket, so it survives the room hibernating. `p` is unset until the phone first says where it is. */
-interface Seat { id: string; p?: Player; seen: number; lastMe?: number; queued?: number; gone?: boolean }
+interface Seat { id: string; device: string; p?: Player; seen: number; lastMe?: number; queued?: number; gone?: boolean }
 
 const MIN_GAP_MS = 100; // ignore state faster than this per phone
 
@@ -43,10 +47,12 @@ export class World extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
 
-  fetch(): Response {
+  fetch(req: Request): Response {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    const seat: Seat = { id: crypto.randomUUID().slice(0, 8), seen: Date.now() };
+    const id = crypto.randomUUID().slice(0, 8);
+    const device = new URL(req.url).searchParams.get('device');
+    const seat: Seat = { id, device: validDevice(device) ? device : id, seen: Date.now() };
     server.serializeAttachment(seat);
     this.send(server, { t: 'welcome', id: seat.id, players: this.players() });
     void this.ensureSweep();
@@ -87,7 +93,7 @@ export class World extends DurableObject<Env> {
     ws.serializeAttachment(seat);
     // the one who waited serves first (side a, the south end); each phone gets a key only it can join with
     const a = { seat: other.seat, key: crypto.randomUUID() }, b = { seat, key: crypto.randomUUID() };
-    const player = (x: typeof a) => ({ char: x.seat.p!.char, name: x.seat.p!.name, key: x.key, device: x.seat.id }); // 3.7: real device id
+    const player = (x: typeof a) => ({ char: x.seat.p!.char, name: x.seat.p!.name, key: x.key, device: x.seat.device });
     await this.env.MATCH.get(this.env.MATCH.idFromName(match)).setup({ club: CLUB, players: { a: player(a), b: player(b) } });
     this.send(other.ws, { t: 'paired', match, key: a.key, side: 'a', opponent: seat.p! });
     this.send(ws, { t: 'paired', match, key: b.key, side: 'b', opponent: other.seat.p! });
