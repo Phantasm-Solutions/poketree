@@ -13,7 +13,7 @@ function phone(name, { ping = true } = {}) {
     // state messages about one player (other open tabs may share the room)
     of: (id) => log.filter((m) => m.t === 'player' && m.p.id === id).map((m) => m.p) };
 }
-const me = (x, y, extra = {}) => ({ t: 'me', char: 'runner', x, y, dir: 'east', moving: true, ...extra });
+const me = (x, y, extra = {}) => ({ t: 'me', char: 'runner', name: [0, 0], x, y, dir: 'east', moving: true, ...extra });
 const check = (label, cond) => { console.log(cond ? 'PASS' : 'FAIL', label); if (!cond) process.exitCode = 1; };
 
 const a = phone('a'); await a.ready; await sleep(200);

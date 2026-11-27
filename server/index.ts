@@ -52,7 +52,7 @@ export class World extends DurableObject<Env> {
       ws.serializeAttachment(seat);
       return;
     }
-    seat.p = { id: seat.id, char: m.char, x: m.x, y: m.y, dir: m.dir, moving: m.moving };
+    seat.p = { id: seat.id, char: m.char, name: m.name, x: m.x, y: m.y, dir: m.dir, moving: m.moving };
     seat.seen = now;
     ws.serializeAttachment(seat);
     this.broadcast({ t: 'player', p: seat.p }, ws);

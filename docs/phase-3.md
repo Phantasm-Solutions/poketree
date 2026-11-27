@@ -68,6 +68,12 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   - Phones ping every 5 s; the room answers without waking up. A sweep every 5 s drops anyone silent for over 15 s, so a lost phone disappears within 15–20 s.
   - Other players ease toward each update, faster the further behind they are, and jump if more than 5 tiles off. They walk or idle in their own direction and sort by depth like the player.
   - Checked: `node scripts/world-check.mjs` (11 checks against `npm run server`, including the silence drop); a bot walking beside the player in the browser moved smoothly at 96 px/s; two browser tabs saw each other and the closed tab disappeared.
+- **3.3 built** (2026-11-27):
+  - A name is two word numbers (adjective, noun), 16 × 16 = 256 names. Each phone shows names in its own language: "Swift Falcon" / "الصقر السريع". All Arabic nouns are masculine, so the adjectives agree. The words are the `nameAdj_*` / `nameNoun_*` keys in `src/i18n/*.json`.
+  - A name is made on first visit and kept on the device (`poketree.name`). The 🎲 button next to "Your name" in the character picker rolls another.
+  - The server accepts only two whole numbers from 0 to 15, so no text a player types ever reaches another phone.
+  - Names show above every character at zoom 1× and closer, and are hidden when zoomed out. They switch with the language.
+  - Checked: unit tests for word counts, word order and number ranges; names on the map in English and Arabic; the picker in Arabic; a new name and character reaching another phone.
 
 ## Not in Phase 3
 

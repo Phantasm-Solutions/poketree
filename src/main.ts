@@ -3,8 +3,9 @@ import manifest from '../assets/manifest.json';
 import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera';
 import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './characters';
 import { type Key, getLang, isRtl, setLang, t } from './i18n';
+import { myName, nameText, randomName, saveName } from './names';
 import { connectWorld, type Status } from './net';
-import { DIRS, type Me, type Player, SEND_MS, type ServerMsg } from './protocol';
+import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg } from './protocol';
 import { integerFit } from './scale';
 import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
 
@@ -13,6 +14,10 @@ const startedAt = performance.now();
 const SPEED = 96; // px per second, 3 tiles
 const CLIPS = ['idle', 'walk'] as const;
 const TAP = { px: 8, ms: 500 }; // a press that moves less and lasts less than this is a tap
+const LABEL_DEPTH = 10; // names draw over everything on the map
+const LABEL_STYLE = {
+  fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#ffffff', stroke: '#1e2430', strokeThickness: 3, resolution: 2,
+};
 
 class MapScene extends Phaser.Scene {
   private level = 0;
@@ -35,9 +40,11 @@ class MapScene extends Phaser.Scene {
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
   private zone: string | null = null;
   private moving = false;
+  name: Name = myName();
+  private myLabel?: Phaser.GameObjects.Text;
   private sent = { key: '', at: 0 };
   /** Other players online, drawn where the server last saw them and eased toward each update. */
-  private others = new Map<string, { p: Player; x: number; y: number; sprite: Phaser.GameObjects.Sprite }>();
+  private others = new Map<string, { p: Player; x: number; y: number; sprite: Phaser.GameObjects.Sprite; label: Phaser.GameObjects.Text }>();
 
   constructor() {
     super('map');
@@ -134,11 +141,13 @@ class MapScene extends Phaser.Scene {
     this.pos = { ...this.spawn };
     this.player = this.add.sprite(this.pos.x, this.pos.y, `char_${id}`).setOrigin(0.5, sh.feet / sh.frameHeight)
       .setDepth(this.depthAt(this.pos.y)).play(`${id}_idle_${this.facing}`);
+    this.myLabel = this.makeLabel(this.name);
     this.playIntro(this.pos.x, this.pos.y);
   }
 
   update(_time: number, deltaMs: number) {
     this.updateOthers(deltaMs);
+    if (this.player && this.myLabel) this.placeLabel(this.myLabel, this.player.x, this.player.y, this.who);
     if (!this.player || pickerOpen()) return;
     const step = (SPEED * Math.min(deltaMs, 50)) / 1000;
     const k = this.keys;
@@ -191,7 +200,7 @@ class MapScene extends Phaser.Scene {
   /** Tell the world room where we are: on change, at most every SEND_MS (or now, after a reconnect). */
   sendState(force = false) {
     if (!this.player) return;
-    const me: Me = { char: this.who, x: Math.round(this.pos.x), y: Math.round(this.pos.y), dir: this.facing, moving: this.moving };
+    const me: Me = { char: this.who, name: this.name, x: Math.round(this.pos.x), y: Math.round(this.pos.y), dir: this.facing, moving: this.moving };
     const key = JSON.stringify(me);
     const now = performance.now();
     if (!force && (key === this.sent.key || now - this.sent.at < SEND_MS)) return;
@@ -206,19 +215,47 @@ class MapScene extends Phaser.Scene {
       this.sendState(true);
     } else if (m.t === 'player') this.upsertOther(m.p);
     else {
-      this.others.get(m.id)?.sprite.destroy();
+      const o = this.others.get(m.id);
+      o?.sprite.destroy();
+      o?.label.destroy();
       this.others.delete(m.id);
     }
   }
 
   clearOthers() {
-    for (const o of this.others.values()) o.sprite.destroy();
+    for (const o of this.others.values()) {
+      o.sprite.destroy();
+      o.label.destroy();
+    }
     this.others.clear();
+  }
+
+  setName(n: Name) {
+    this.name = n;
+    this.myLabel?.setText(nameText(n));
+  }
+
+  /** Redraw every name in the current language (also after the browser drops background canvases). */
+  relabel() {
+    this.myLabel?.setRTL(isRtl()).setText(nameText(this.name)).updateText();
+    for (const o of this.others.values()) o.label.setRTL(isRtl()).setText(nameText(o.p.name)).updateText();
+  }
+
+  private makeLabel(n: Name) {
+    return this.add.text(0, 0, nameText(n), LABEL_STYLE).setOrigin(0.5, 1).setDepth(LABEL_DEPTH).setRTL(isRtl());
+  }
+
+  /** Above the head; hidden when zoomed out, where names would only clutter the map. */
+  private placeLabel(label: Phaser.GameObjects.Text, x: number, y: number, char: Player['char']) {
+    const sh = manifest.spritesheets[`char_${char}`];
+    label.setPosition(x, y - sh.feet + 5).setVisible(this.cameras.main.zoom >= 1);
   }
 
   private upsertOther(p: Player) {
     const sh = manifest.spritesheets[`char_${p.char}`];
-    const o = this.others.get(p.id) ?? { p, x: p.x, y: p.y, sprite: this.add.sprite(p.x, p.y, `char_${p.char}`) };
+    const o = this.others.get(p.id)
+      ?? { p, x: p.x, y: p.y, sprite: this.add.sprite(p.x, p.y, `char_${p.char}`), label: this.makeLabel(p.name) };
+    if (o.p.name[0] !== p.name[0] || o.p.name[1] !== p.name[1]) o.label.setText(nameText(p.name));
     o.p = p;
     o.sprite.setOrigin(0.5, sh.feet / sh.frameHeight);
     this.others.set(p.id, o);
@@ -238,6 +275,7 @@ class MapScene extends Phaser.Scene {
       }
       o.sprite.setPosition(Math.round(o.x), Math.round(o.y)).setDepth(this.depthAt(o.y))
         .play(`${o.p.char}_${o.p.moving || d > 1 ? 'walk' : 'idle'}_${o.p.dir}`, true);
+      this.placeLabel(o.label, o.sprite.x, o.sprite.y, o.p.char);
     }
   }
 
@@ -377,6 +415,7 @@ const picker = el<HTMLDivElement>('picker');
 const pickerOpen = () => !picker.hidden;
 
 function showPicker() {
+  el('my-name').textContent = nameText(scene()?.name ?? myName());
   picker.hidden = false;
   el<HTMLButtonElement>('pick-list').querySelector('button')?.focus();
 }
@@ -413,14 +452,26 @@ const labels = () => {
   el('change').setAttribute('aria-label', t('changeCharacter'));
   el('change').title = t('changeCharacter');
   el('pick-title').textContent = t('pickTitle');
+  el('name-title').textContent = t('yourName');
+  el('reroll').setAttribute('aria-label', t('anotherName'));
+  el('reroll').title = t('anotherName');
+  el('my-name').textContent = nameText(scene()?.name ?? myName());
   for (const b of el('pick-list').querySelectorAll('button')) b.setAttribute('aria-label', `${t('character')} ${b.dataset.n}`);
 };
 el('lang').addEventListener('click', () => {
   setLang(getLang() === 'en' ? 'ar' : 'en');
   labels();
+  scene()?.relabel();
 });
 el('zoom-in').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(1); });
 el('zoom-out').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(-1); });
 el('change').addEventListener('click', showPicker);
+document.addEventListener('visibilitychange', () => document.hidden || scene()?.relabel());
+el('reroll').addEventListener('click', () => {
+  const n = randomName();
+  saveName(n);
+  scene()?.setName(n);
+  el('my-name').textContent = nameText(n);
+});
 setLang('en');
 labels();

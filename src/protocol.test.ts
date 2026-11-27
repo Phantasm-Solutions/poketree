@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseClient } from './protocol';
 
-const ok = { t: 'me', char: 'runner', x: 10, y: 20, dir: 'east', moving: true };
+const ok = { t: 'me', char: 'runner', name: [3, 15], x: 10, y: 20, dir: 'east', moving: true };
 const raw = (o: object) => JSON.stringify(o);
 
 describe('parseClient', () => {
   it('accepts a valid state and drops extra fields', () => {
-    expect(parseClient(raw({ ...ok, name: 'x' }))).toEqual(ok);
+    expect(parseClient(raw({ ...ok, extra: 'x' }))).toEqual(ok);
   });
 
   it.each([
@@ -19,6 +19,11 @@ describe('parseClient', () => {
     ['huge y', raw({ ...ok, y: 1e9 })],
     ['string coordinate', raw({ ...ok, x: '5' })],
     ['missing moving', raw({ ...ok, moving: undefined })],
+    ['missing name', raw({ ...ok, name: undefined })],
+    ['name word out of range', raw({ ...ok, name: [0, 16] })],
+    ['fractional name word', raw({ ...ok, name: [0.5, 1] })],
+    ['three-word name', raw({ ...ok, name: [0, 1, 2] })],
+    ['text name', raw({ ...ok, name: 'Bob' })],
     ['too long', raw({ ...ok, pad: 'a'.repeat(300) })],
   ])('rejects %s', (_n, s) => {
     expect(parseClient(s)).toBeNull();
