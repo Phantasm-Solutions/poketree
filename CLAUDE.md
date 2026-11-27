@@ -5,7 +5,8 @@
 ## Commands
 
 - `npm run dev` — local dev server
-- `npm run server` — local game server on :8787 (`wrangler dev`); the dev client connects to it
+- `npm run server` — local game server on :8787 (Node, restarts on change); the dev client connects to it
+- `npm run server:build` — the server as one file, `dist-server/main.cjs`; deployed to DigitalOcean by CI (`docs/deploy.md`)
 - `npm run typecheck` / `npm run lint` / `npm test` — what CI runs on every push
 - `npm run build` — production build to `dist/`; `main` deploys to GitHub Pages
 
@@ -33,7 +34,8 @@
 ## Layout
 
 - `src/` game code (Phaser 3 + Vite, TypeScript); `src/protocol.ts` is shared with the server
-- `server/` game server (Cloudflare Worker + Durable Objects)
+- `server/` game server (Node + `ws`): `world.ts` the shared world and tennis queue, `match.ts` one match; `deploy/` its systemd and nginx files
+- `scripts/` checks against a running server: `world-check.mjs`, `match-check.mjs`, `load-test.mjs`
 - `supabase/migrations/`, `supabase/seed.sql` — database schema and seed
 - `assets/maps/` — map sources: `blockout.py` (layout), `courts.py` (court sprites), `assemble.py` (builds the game map into `public/` and `assets/manifest.json`)
 - `public/` — files the game loads (generated; listed in `assets/manifest.json`)

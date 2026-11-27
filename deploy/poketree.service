@@ -1,0 +1,25 @@
+# systemd unit for the game server. Install: copy to /etc/systemd/system/, then
+#   systemctl daemon-reload && systemctl enable --now poketree
+# Secrets (SUPABASE_SERVICE_KEY) live in /etc/poketree.env on the server only, readable by root.
+[Unit]
+Description=Poketree game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=poketree
+WorkingDirectory=/opt/poketree
+ExecStart=/usr/bin/node /opt/poketree/main.cjs
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=SUPABASE_URL=https://qmxoinhlobmcxpdzqyyj.supabase.co
+EnvironmentFile=-/etc/poketree.env
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

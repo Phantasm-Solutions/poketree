@@ -26,9 +26,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run server:build
       - run: npm run build
         env:
-          VITE_SERVER_URL: ${{ vars.SERVER_URL }} # wss://… of the deployed game server; unset = offline build
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }} # wss://â€¦ of the deployed game server; unset = offline build
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
@@ -50,17 +51,28 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
     steps:
-      - if: env.CLOUDFLARE_API_TOKEN == ''
-        run: echo "::notice::CLOUDFLARE_API_TOKEN secret not set; game server not deployed"
-      - if: env.CLOUDFLARE_API_TOKEN != ''
+      - if: env.DEPLOY_HOST == ''
+        run: echo "::notice::DEPLOY_HOST secret not set; game server not deployed"
+      - if: env.DEPLOY_HOST != ''
         uses: actions/checkout@v4
-      - if: env.CLOUDFLARE_API_TOKEN != ''
+      - if: env.DEPLOY_HOST != ''
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npm ci && npm run server:deploy
+      - if: env.DEPLOY_HOST != ''
+        run: npm ci && npm run server:build
+      # copies the one-file server to the droplet and restarts it (the deploy user may only restart this service)
+      - if: env.DEPLOY_HOST != ''
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          scp -i ~/.ssh/deploy dist-server/main.cjs "$DEPLOY_USER@$DEPLOY_HOST:/opt/poketree/main.cjs.new"
+          ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" 'mv /opt/poketree/main.cjs.new /opt/poketree/main.cjs && sudo systemctl restart poketree'

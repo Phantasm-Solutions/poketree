@@ -1,11 +1,7 @@
-import { DurableObject } from 'cloudflare:workers';
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
 import { type MatchPlayer, type MatchServerMsg, REJOIN_MS, parseMatchClient } from '../src/protocol';
 import { type Input, NO_INPUT, type Side, TICK_HZ, type TennisState, ballHeight, newMatch, other, step } from '../src/tennis';
-
-export interface MatchEnv {
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_KEY?: string; // server-only key: a Cloudflare secret (or server/.dev.vars locally), never in the repo
-}
 
 /** What the world room hands over when it pairs two players. */
 export interface MatchSetup {
@@ -15,64 +11,88 @@ export interface MatchSetup {
 
 const ARRIVE_MS = 20_000; // both phones must connect within this, or the match is called off
 const CLOSE_AFTER_MS = 4_000; // keep the final score on screen, then close
+const FORGET_MS = 10 * 60_000; // a finished match still answers "over" for a while, then is forgotten
+
+/** All matches in progress, by id. */
+export class Matches {
+  private rooms = new Map<string, Match>();
+
+  create(setup: MatchSetup): string {
+    const id = randomUUID();
+    this.rooms.set(id, new Match(setup, () => setTimeout(() => this.rooms.delete(id), FORGET_MS).unref()));
+    return id;
+  }
+
+  get(id: string) {
+    return this.rooms.get(id);
+  }
+
+  get live() {
+    return [...this.rooms.values()].filter((m) => !m.done).length;
+  }
+}
 
 /** One tennis match: runs the rules at 20 ticks a second; phones only send which way they push and when they swing. */
-export class Match extends DurableObject<MatchEnv> {
-  private setupInfo?: MatchSetup;
+export class Match {
+  done = false;
   private socks: Partial<Record<Side, WebSocket>> = {};
   private inputs: Record<Side, Input> = { a: { ...NO_INPUT }, b: { ...NO_INPUT } };
   private state: TennisState = newMatch();
-  private loop = 0;
+  private loop?: NodeJS.Timeout;
+  private arrive: NodeJS.Timeout;
   private startedAt = 0;
   private forfeit = false;
-  private done = false;
+  private pausedTicks = 0;
   /** Players who dropped mid-match, and until when we wait for them. */
   private away: Partial<Record<Side, number>> = {};
+  private readonly setup: MatchSetup;
+  private readonly onDone: () => void;
 
-  /** Called by the world room (RPC) before it tells the two phones where to go. */
-  async setup(info: MatchSetup): Promise<void> {
-    await this.ctx.storage.put('setup', info);
-    await this.ctx.storage.setAlarm(Date.now() + ARRIVE_MS);
+  constructor(setup: MatchSetup, onDone: () => void) {
+    this.setup = setup;
+    this.onDone = onDone;
+    this.arrive = setTimeout(() => this.callOff(), ARRIVE_MS);
   }
 
-  async fetch(req: Request): Promise<Response> {
-    this.setupInfo ??= await this.ctx.storage.get<MatchSetup>('setup');
-    const q = new URL(req.url).searchParams;
-    // the key from pairing and the same phone's device id: a dropped player can come back, nobody else can get in
-    const side = (['a', 'b'] as const).find((s) => this.setupInfo?.players[s].key === q.get('key')
-      && this.setupInfo.players[s].device === q.get('device'));
-    if (!side || this.done) return new Response('not your match', { status: side ? 410 : 403 });
-    if (req.headers.get('Upgrade') !== 'websocket') return new Response('on'); // "is my match still on?"
+  /**
+   * Which side this key and device play, or why not: 403 if they are not in this match, 410 if it is over. The key
+   * from pairing plus the same phone's device id: a dropped player can come back, nobody else can get in.
+   */
+  check(key: string | null, device: string | null): { side: Side } | { status: 403 | 410 } {
+    const side = (['a', 'b'] as const).find((s) => this.setup.players[s].key === key && this.setup.players[s].device === device);
+    if (!side) return { status: 403 };
+    return this.done ? { status: 410 } : { side };
+  }
+
+  join(side: Side, ws: WebSocket) {
     delete this.away[side];
-    const { 0: client, 1: ws } = new WebSocketPair();
-    ws.accept();
     this.socks[side]?.close(4001, 'replaced');
     this.socks[side] = ws;
-    const { a, b } = this.setupInfo!.players;
+    const { a, b } = this.setup.players;
     this.send(ws, { t: 'start', side, a: { char: a.char, name: a.name }, b: { char: b.char, name: b.name } });
-    ws.addEventListener('message', (e) => this.onMessage(side, e.data));
-    ws.addEventListener('close', () => this.onClose(side, ws));
+    ws.on('message', (data) => this.onMessage(side, data.toString()));
+    ws.on('close', () => this.onClose(side, ws));
     if (this.socks.a && this.socks.b && !this.loop) this.begin();
-    return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Nobody showed up in time: call it off. */
-  async alarm(): Promise<void> {
+  /** Nobody showed up in time. */
+  private callOff() {
     if (this.loop || this.done) return;
     this.done = true;
     for (const ws of Object.values(this.socks)) {
       this.send(ws, { t: 'cancel' });
       ws.close(1000, 'cancelled');
     }
+    this.onDone();
   }
 
   private begin() {
     this.startedAt = Date.now();
-    void this.ctx.storage.deleteAlarm();
-    this.loop = setInterval(() => this.tick(), 1000 / TICK_HZ) as unknown as number;
+    clearTimeout(this.arrive);
+    this.loop = setInterval(() => this.tick(), 1000 / TICK_HZ);
   }
 
-  private onMessage(side: Side, raw: unknown) {
+  private onMessage(side: Side, raw: string) {
     const m = parseMatchClient(raw);
     if (m?.t === 'move') Object.assign(this.inputs[side], { dx: m.dx, dy: m.dy });
     else if (m?.t === 'swing') this.inputs[side].swing = true;
@@ -109,8 +129,6 @@ export class Match extends DurableObject<MatchEnv> {
     if (s.phase === 'over' && !this.done) void this.finish();
   }
 
-  private pausedTicks = 0;
-
   private snapshot(paused: Side | null, now: number): MatchServerMsg {
     const s = this.state;
     const r = Math.round;
@@ -129,6 +147,7 @@ export class Match extends DurableObject<MatchEnv> {
     setTimeout(() => {
       for (const ws of Object.values(this.socks)) ws.close(1000, 'match over');
     }, CLOSE_AFTER_MS);
+    this.onDone();
     try {
       await this.save();
     } catch (e) {
@@ -138,7 +157,7 @@ export class Match extends DurableObject<MatchEnv> {
 
   /** Write the result to Supabase `matches` with the server key. Without the key (local dev) it is only logged. */
   private async save() {
-    const { club, players } = this.setupInfo!;
+    const { club, players } = this.setup;
     const s = this.state;
     const row = {
       player_a_name: players.a.name, player_b_name: players.b.name,
@@ -146,7 +165,8 @@ export class Match extends DurableObject<MatchEnv> {
       score_a: s.score.a, score_b: s.score.b, winner: s.winner, ended_by: this.forfeit ? 'forfeit' : 'score',
       started_at: new Date(this.startedAt).toISOString(), ended_at: new Date().toISOString(),
     };
-    const url = this.env.SUPABASE_URL, key = this.env.SUPABASE_SERVICE_KEY;
+    // server-only key: an environment variable on the server, never in the repo or on phones
+    const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
     if (!url || !key) return console.log('match over (not saved: no Supabase key)', JSON.stringify(row));
     const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
     const clubs = await (await fetch(`${url}/rest/v1/clubs?slug=eq.${encodeURIComponent(club)}&select=id`, { headers })).json() as { id: string }[];
@@ -155,14 +175,11 @@ export class Match extends DurableObject<MatchEnv> {
   }
 
   private broadcast(m: MatchServerMsg) {
-    for (const ws of Object.values(this.socks)) this.send(ws, m);
+    const s = JSON.stringify(m);
+    for (const ws of Object.values(this.socks)) if (ws.readyState === ws.OPEN) ws.send(s);
   }
 
   private send(ws: WebSocket, m: MatchServerMsg) {
-    try {
-      ws.send(JSON.stringify(m));
-    } catch {
-      // closing
-    }
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m));
   }
 }

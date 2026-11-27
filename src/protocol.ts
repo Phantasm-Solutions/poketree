@@ -9,7 +9,7 @@ export const REJOIN_MS = 15_000;
 /** Device ids are random ids made on the phone (src/device.ts); anything else is not one. */
 export const validDevice = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(v);
 
-/** Plain-text keepalive; the server answers 'pong' without waking the room. */
+/** Plain-text keepalive; the server answers 'pong'. */
 export const PING = 'ping';
 export const PONG = 'pong';
 /** Phones ping this often; the room drops anyone silent for DROP_MS. */

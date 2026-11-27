@@ -13,9 +13,9 @@ Status: **approved 2026-11-19**; the product owner delegated all stack decisions
 | Staging | GitHub Pages | No new account; deploys from the repo |
 | Strings | `en.json` / `ar.json` with a right-to-left switch | English and Arabic from day one |
 | Tests | Vitest | Runs from the terminal, no setup |
-| Game server (Phase 3) | Cloudflare Workers + Durable Objects, code in `server/` | Free plan runs a live game loop without sleeping; TypeScript, so rules are shared with the phone |
+| Game server (Phase 3) | Node 24 + `ws`, code in `server/`, on Phantasm's DigitalOcean droplet behind nginx | Phantasm already runs servers and the domain there (switched from Cloudflare 2026-11-28 at the user's request); TypeScript, so rules are shared with the phone |
 
-Monthly cost now: $0 (GitHub free, Supabase free tier, Cloudflare Workers Free). Steady daily club use would need Workers Paid, $5/month: ask first.
+Monthly cost now: $0 extra (GitHub free, Supabase free tier; the game server shares Phantasm's existing droplet).
 
 ## Decided later
 
@@ -50,4 +50,4 @@ More folders get added when a phase needs them.
 - Repo: github.com/Phantasm-Solutions/poketree
 - Staging: https://phantasm-solutions.github.io/poketree/ (deployed by CI on every push to `main`)
 - Supabase: org "Phantasm Solutions" (free), project `poketree`, region Europe. URL and anon key go in environment variables when a phase first uses them.
-- Game server: Cloudflare Worker `poketree`, deployed by CI when the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets are set. The build reads its `wss://` URL from the repo variable `SERVER_URL`.
+- Game server: one Node process on the DigitalOcean droplet, deployed by CI over SSH once the `DEPLOY_*` secrets are set (setup: `docs/deploy.md`). The game page reads its `wss://` URL from the repo variable `SERVER_URL`.

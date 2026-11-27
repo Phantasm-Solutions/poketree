@@ -4,5 +4,5 @@ dist/
 .env.*
 !.env.example
 .claude/
-.wrangler/
-server/.dev.vars
+dist-server/
+server/.env

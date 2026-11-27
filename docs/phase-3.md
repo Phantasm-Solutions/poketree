@@ -1,6 +1,6 @@
 # Phase 3 · Play together: tennis — task list
 
-Status: **approved** 2026-11-27.
+Status: **approved** 2026-11-27. Game server host changed to DigitalOcean 2026-11-28.
 
 Goal: players see each other on the map and play tennis with whoever is at the court.
 
@@ -10,7 +10,15 @@ Done when:
 - [ ] A player who drops mid-match rejoins within 15 seconds, or the match ends cleanly.
 - [ ] 30 players roam the map at once without lag.
 
-## Game server (the stack decision this phase owns)
+## Game server: switched to DigitalOcean (2026-11-28)
+
+At the user's request the server moved off Cloudflare to Phantasm's existing DigitalOcean droplet, where the
+phantasm domain already lives. It is now one Node process (`server/main.ts`: `world.ts`, `match.ts`) with the same
+messages, rules and rooms, deployed by CI over SSH behind nginx (`docs/deploy.md`). No extra monthly cost.
+All three check scripts pass against it: world 20/20, match 14/14, and the 30-bot load test (p50 2 ms, p95 5 ms,
+max 21 ms; no drops). The Cloudflare notes below are kept as history.
+
+### Original plan (Cloudflare)
 
 **Cloudflare Workers with Durable Objects**, written in TypeScript in the same repo.
 
@@ -106,7 +114,7 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
 
 ## Phase 3 done-criteria, where they stand
 
-- [ ] Two phones on mobile data play a full match with no visible desync: needs the Cloudflare deploy.
+- [ ] Two phones on mobile data play a full match with no visible desync: needs the DigitalOcean deploy.
 - [~] A dropped player rejoins within 15 s, or the match ends cleanly: shown locally (script and browser); to confirm on phones.
 - [~] 30 players roam the map at once without lag: shown locally; to confirm against the deployed server.
 
