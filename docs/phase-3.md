@@ -78,6 +78,7 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   - `matches` stores each finished match: club, both names (word numbers) and device ids, score, winner, whether it ended by score or forfeit, start and end time. Checks reject impossible rows (unknown winner, a three-word name, ending before starting).
   - Row-level security: a signed-in member reads only their own club's matches (`current_club_id()` reads `club_id` from the sign-in token). Phones are anonymous until Phase 5, so nobody can read any match today. No phone can insert, update or delete; only the game server writes, with Supabase's service key.
   - `supabase/tests/rls.test.ts` runs the real migrations in an in-process Postgres (PGlite) with Supabase's roles stubbed, and checks that club A sees only A, club B cannot see A, anonymous phones see nothing, and phones cannot write. Loosening the policy to `using (true)` makes two of these tests fail, so they catch a leak.
+  - Applied to the live project 2026-11-27 in the SQL editor. Checked there: RLS on, one policy (select, `authenticated` only), 13 columns, 0 rows. The project had been paused by Supabase's free plan, which pauses projects after a week without use; it was resumed with its data intact. Once the game server saves matches, regular use keeps it awake.
 
 ## Not in Phase 3
 
