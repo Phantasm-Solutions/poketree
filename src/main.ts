@@ -9,6 +9,8 @@ import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } 
 const url = (p: string) => import.meta.env.BASE_URL + p;
 const startedAt = performance.now();
 const SPEED = 96; // px per second, 3 tiles
+const CLIPS = ['idle', 'walk'] as const;
+const DIRS = ['south', 'east', 'north', 'west'] as const;
 const TAP = { px: 8, ms: 500 }; // a press that moves less and lasts less than this is a tap
 
 class MapScene extends Phaser.Scene {
@@ -24,7 +26,9 @@ class MapScene extends Phaser.Scene {
   private grid!: Grid;
   private zones: (Rect & { name: string })[] = [];
   private spawn = { x: 0, y: 0 };
-  private player?: Phaser.GameObjects.Image;
+  private player?: Phaser.GameObjects.Sprite;
+  private who: CharacterId = CHARACTERS[0].id;
+  private facing: (typeof DIRS)[number] = 'north';
   private pos = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
@@ -44,6 +48,8 @@ class MapScene extends Phaser.Scene {
     this.load.tilemapTiledJSON('ngsc', url(manifest.maps.ngsc));
     for (const [key, path] of Object.entries(manifest.tilesets)) this.load.image(key, url(path));
     for (const [key, path] of Object.entries(manifest.images)) this.load.image(key, url(path));
+    for (const [key, sh] of Object.entries(manifest.spritesheets))
+      this.load.spritesheet(key, url(sh.path), { frameWidth: sh.frameWidth, frameHeight: sh.frameHeight });
   }
 
   create() {
@@ -67,14 +73,17 @@ class MapScene extends Phaser.Scene {
     const spawn = zoneObjs.find((o) => o.type === 'spawn')!;
     this.spawn = { x: spawn.x!, y: spawn.y! + map.tileHeight / 2 - 4 };
 
+    // one looping animation per character, clip and direction; sheet rows are idle S/E/N/W then walk S/E/N/W
     for (const c of CHARACTERS) {
-      // placeholder until the PixelLab art lands: outfit-coloured body, skin head, dark outline, feet at the bottom
-      const g = this.make.graphics({}, false);
-      g.fillStyle(0x1e2430).fillRect(2, 14, 16, 26).fillCircle(10, 9, 8);
-      g.fillStyle(c.color).fillRect(3, 15, 14, 24);
-      g.fillStyle(0xf2b8a0).fillCircle(10, 9, 7);
-      g.generateTexture(`ph_${c.id}`, 20, 40);
-      g.destroy();
+      const sh = manifest.spritesheets[`char_${c.id}`];
+      CLIPS.forEach((clip, ci) => DIRS.forEach((dir, di) => {
+        const start = (ci * DIRS.length + di) * sh.columns;
+        const n = sh.frames[`${clip}_${dir}` as keyof typeof sh.frames];
+        this.anims.create({
+          key: `${c.id}_${clip}_${dir}`, repeat: -1, frameRate: clip === 'walk' ? 10 : 5,
+          frames: this.anims.generateFrameNumbers(`char_${c.id}`, { start, end: start + n - 1 }),
+        });
+      }));
     }
 
     this.mapW = map.widthInPixels;
@@ -110,12 +119,15 @@ class MapScene extends Phaser.Scene {
 
   /** Put the chosen character on the map (first pick: at the spawn, with the intro glide). */
   start(id: CharacterId) {
+    this.who = id;
+    const sh = manifest.spritesheets[`char_${id}`];
     if (this.player) {
-      this.player.setTexture(`ph_${id}`);
+      this.player.setOrigin(0.5, sh.feet / sh.frameHeight).play(`${id}_idle_${this.facing}`);
       return;
     }
     this.pos = { ...this.spawn };
-    this.player = this.add.image(this.pos.x, this.pos.y, `ph_${id}`).setOrigin(0.5, 1).setDepth(this.depthAt(this.pos.y));
+    this.player = this.add.sprite(this.pos.x, this.pos.y, `char_${id}`).setOrigin(0.5, sh.feet / sh.frameHeight)
+      .setDepth(this.depthAt(this.pos.y)).play(`${id}_idle_${this.facing}`);
     this.playIntro(this.pos.x, this.pos.y);
   }
 
@@ -142,6 +154,9 @@ class MapScene extends Phaser.Scene {
         dy = (ey / d) * step;
       }
     }
+    const facing = !dx && !dy ? this.facing : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
+    this.facing = facing;
+    this.player.play(`${this.who}_${dx || dy ? 'walk' : 'idle'}_${facing}`, true);
     if (dx || dy) {
       this.endIntro();
       const next = move(this.grid, this.pos.x, this.pos.y, dx, dy);
@@ -299,7 +314,9 @@ for (const [i, c] of CHARACTERS.entries()) {
   const b = document.createElement('button');
   b.type = 'button';
   b.dataset.n = String(i + 1);
-  b.innerHTML = `<span style="background:#${c.color.toString(16).padStart(6, '0')}"></span>${i + 1}`;
+  // first frame of the idle-south row, shown at 2x
+  const sh = manifest.spritesheets[`char_${c.id}`];
+  b.innerHTML = `<span style="width:${sh.frameWidth * 2}px;height:${sh.frameHeight * 2}px;background:url(${url(sh.path)}) 0 0 / ${sh.frameWidth * sh.columns * 2}px auto no-repeat"></span>`;
   b.addEventListener('click', () => {
     saveCharacter(c.id);
     picker.hidden = true;

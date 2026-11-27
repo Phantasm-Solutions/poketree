@@ -271,6 +271,10 @@ json.dump(out, open(os.path.join(pub, "maps", "ngsc.tmj"), "w"))
 manifest = dict(version=1, maps=dict(ngsc="maps/ngsc.tmj"),
                 tilesets={"terrain": "maps/terrain.png", "collision": "maps/collision.png"},
                 images={k: f"sprites/{k}.png" for k in sorted(used)})
+try:  # keep entries other scripts own (pack_characters.py writes "spritesheets")
+    manifest = {**json.load(open(A("assets/manifest.json"))), **manifest}
+except FileNotFoundError:
+    pass
 json.dump(manifest, open(A("assets/manifest.json"), "w"), indent=2)
 
 # ---------- preview ----------

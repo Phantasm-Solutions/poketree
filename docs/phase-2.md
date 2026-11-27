@@ -1,6 +1,6 @@
 # Phase 2 · Pick a character and roam — task list
 
-Status: **approved 2026-11-21**, 48 px characters. **2.1–2.4 built with placeholder characters** (2026-11-21); art (2.5) generates after the PixelLab reset on 2026-11-22.
+Status: **approved 2026-11-21**, 48 px characters. **2.1–2.5 built** (art 2026-11-27); 2.6 (real-phone check) left.
 
 Goal: anyone who opens the website picks a character and walks around the club.
 
@@ -80,3 +80,27 @@ Each character faces the right way in every direction, walk loops without a jump
   - Walking north stops at walls.
   - A tap walks a 9-tile path around the buildings.
   - The "Padel courts" and "جرين هارت" labels show, and the buttons flip sides right-to-left.
+
+## Character art (2.5), 2026-11-27
+
+Six PixelLab characters (v3, 48 px, low top-down, selective outline), each with `walking` (6 frames) and `breathing-idle` (4 frames) in 4 directions.
+
+- **Cost:** 6 × 10 + one redo (10) = 70 generations.
+- **Hijabi girl redone:**
+  - **Colour:** the palette has no purple, so her purple outfit came out grey after colour reduction.
+  - **Artifact:** her first version had a floating flag in its east and north frames, in PixelLab's own output.
+  - **Fix:** the rewritten prompt gives her an orange hijab and top with white track pants.
+- **Packing:** `python assets/pack_characters.py .` downloads each character's ZIP into `assets/raw/characters/` and reduces every frame onto the palette. It then packs `public/sprites/char_<id>.png` (rows: idle S/E/N/W, walk S/E/N/W; 48 × 48 cells) and lists them under `spritesheets` in `assets/manifest.json` with frame counts and the feet row.
+- **In game:** the character plays walk or idle facing its main direction of travel. The picker shows each character's first idle frame.
+- **Preview:** `assets/characters-preview.png`.
+
+| Character | PixelLab id |
+|---|---|
+| Tennis boy | `9026418d-409b-41fa-9cbf-de875b4169b5` |
+| Ponytail girl | `a70af0d0-a816-452b-afab-d0a62bcc4e44` |
+| Football teen | `b615bf5d-3ec2-467d-b271-630d7429e2e9` |
+| Runner | `340c6c9e-5eeb-4f17-80c3-4e9958c87f50` |
+| Club dad | `2c280003-e7b1-4aaf-9a85-8320d0095028` |
+| Sporty hijabi girl (v2) | `d2abf6ee-eb4a-445a-b9c2-99a18b99b3e5` |
+
+**Palette shifts:** pink became coral red, and teal became blue. These are the nearest palette colours.

@@ -28,5 +28,109 @@
     "stadium": "sprites/stadium.png",
     "tennis_clay": "sprites/tennis_clay.png",
     "tennis_hard": "sprites/tennis_hard.png"
+  },
+  "spritesheets": {
+    "char_tennis_boy": {
+      "path": "sprites/char_tennis_boy.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "columns": 6,
+      "frames": {
+        "idle_south": 4,
+        "idle_east": 4,
+        "idle_north": 4,
+        "idle_west": 4,
+        "walk_south": 6,
+        "walk_east": 6,
+        "walk_north": 6,
+        "walk_west": 6
+      },
+      "feet": 46
+    },
+    "char_ponytail_girl": {
+      "path": "sprites/char_ponytail_girl.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "columns": 6,
+      "frames": {
+        "idle_south": 4,
+        "idle_east": 4,
+        "idle_north": 4,
+        "idle_west": 4,
+        "walk_south": 6,
+        "walk_east": 6,
+        "walk_north": 6,
+        "walk_west": 6
+      },
+      "feet": 46
+    },
+    "char_football_teen": {
+      "path": "sprites/char_football_teen.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "columns": 6,
+      "frames": {
+        "idle_south": 4,
+        "idle_east": 4,
+        "idle_north": 4,
+        "idle_west": 4,
+        "walk_south": 6,
+        "walk_east": 6,
+        "walk_north": 6,
+        "walk_west": 6
+      },
+      "feet": 47
+    },
+    "char_runner": {
+      "path": "sprites/char_runner.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "columns": 6,
+      "frames": {
+        "idle_south": 4,
+        "idle_east": 4,
+        "idle_north": 4,
+        "idle_west": 4,
+        "walk_south": 6,
+        "walk_east": 6,
+        "walk_north": 6,
+        "walk_west": 6
+      },
+      "feet": 47
+    },
+    "char_club_dad": {
+      "path": "sprites/char_club_dad.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "columns": 6,
+      "frames": {
+        "idle_south": 4,
+        "idle_east": 4,
+        "idle_north": 4,
+        "idle_west": 4,
+        "walk_south": 6,
+        "walk_east": 6,
+        "walk_north": 6,
+        "walk_west": 6
+      },
+      "feet": 47
+    },
+    "char_hijabi_girl": {
+      "path": "sprites/char_hijabi_girl.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "columns": 6,
+      "frames": {
+        "idle_south": 4,
+        "idle_east": 4,
+        "idle_north": 4,
+        "idle_west": 4,
+        "walk_south": 6,
+        "walk_east": 6,
+        "walk_north": 6,
+        "walk_west": 6
+      },
+      "feet": 45
+    }
   }
 }

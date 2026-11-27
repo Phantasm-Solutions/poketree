@@ -10,7 +10,8 @@ const layer = (name: string) => map.layers.find((l) => l.name === name)!;
 
 describe('asset manifest', () => {
   it('lists only files that exist', () => {
-    const paths = [...Object.values(manifest.maps), ...Object.values(manifest.tilesets), ...Object.values(manifest.images)];
+    const paths = [...Object.values(manifest.maps), ...Object.values(manifest.tilesets), ...Object.values(manifest.images),
+      ...Object.values(manifest.spritesheets).map((s) => s.path)];
     for (const p of paths) expect(existsSync(pub(p)), p).toBe(true);
   });
 

@@ -1,12 +1,11 @@
-// The six pickable characters (docs/phase-2.md). Until their PixelLab art is approved each one is a
-// labelled placeholder box in its main outfit colour, from assets/palette.hex.
+// The six pickable characters (docs/phase-2.md); their sprite sheets are `char_<id>` in assets/manifest.json.
 export const CHARACTERS = [
-  { id: 'tennis_boy', color: 0xffffff },
-  { id: 'ponytail_girl', color: 0xc4503f },
-  { id: 'football_teen', color: 0x3f8f3a },
-  { id: 'runner', color: 0x2f86c8 },
-  { id: 'club_dad', color: 0x9be0f5 },
-  { id: 'hijabi_girl', color: 0x2f5fa8 },
+  { id: 'tennis_boy' },
+  { id: 'ponytail_girl' },
+  { id: 'football_teen' },
+  { id: 'runner' },
+  { id: 'club_dad' },
+  { id: 'hijabi_girl' },
 ] as const;
 
 export type CharacterId = (typeof CHARACTERS)[number]['id'];
