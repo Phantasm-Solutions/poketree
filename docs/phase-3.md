@@ -1,6 +1,6 @@
 # Phase 3 · Play together: tennis — task list
 
-Status: **awaiting approval** (2026-11-27).
+Status: **approved** 2026-11-27.
 
 Goal: players see each other on the map and play tennis with whoever is at the court.
 
@@ -57,6 +57,11 @@ Done when:
 | Court for the match screen | the existing hard court sprite, scaled up 2× | free |
 
 If the racket doesn't come out clearly, each redo is 1 generation per direction. PixelLab has about 9,000 generations left this cycle.
+
+## Progress
+
+- **3.1 built** (2026-11-27): `server/index.ts` (Worker + `World` room with hibernating websockets), `src/protocol.ts`, `src/net.ts` (reconnects after 1, 2, 4, 8, then every 10 s). Checked locally: two clients get the right online count, a closed client leaves the count, and the browser reconnects on its own after the server restarts. CI job `server` deploys once the Cloudflare secrets exist.
+  - On Windows, a very long project path makes `wrangler dev` fail with `SQLITE_CANTOPEN`; pass `--persist-to <short folder>`.
 
 ## Not in Phase 3
 

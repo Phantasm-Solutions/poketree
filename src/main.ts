@@ -3,6 +3,7 @@ import manifest from '../assets/manifest.json';
 import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera';
 import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './characters';
 import { type Key, getLang, isRtl, setLang, t } from './i18n';
+import { connectWorld, type Status } from './net';
 import { integerFit } from './scale';
 import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
 
@@ -291,7 +292,11 @@ const game = new Phaser.Game({
   scene: MapScene,
 });
 
-if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game; // for stepping frames in tests
+let netStatus: Status = 'offline';
+connectWorld(() => {}, (s) => (netStatus = s)); // 3.2 draws the other players from these messages
+
+// dev hooks for tests: step frames, read connection state
+if (import.meta.env.DEV) Object.assign(window, { game, net: () => netStatus });
 
 window.addEventListener('resize', () => {
   const f = integerFit(window.innerWidth, window.innerHeight);
