@@ -22,9 +22,9 @@ if ! /opt/node24/bin/node --version 2>/dev/null | grep -qx "$NODE_VERSION"; then
 fi
 /opt/node24/bin/node --version
 
-echo "== 2/7 service user and /opt/poketree (owned by deploy, so CI can copy new builds in)"
+echo "== 2/7 service user, /opt/poketree and /var/www/poketree (owned by deploy, so CI can copy new builds in)"
 id poketree >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin poketree
-mkdir -p /opt/poketree && chown deploy:deploy /opt/poketree
+mkdir -p /opt/poketree /var/www/poketree && chown deploy:deploy /opt/poketree /var/www/poketree
 
 echo "== 3/7 /etc/poketree.env for the server-only Supabase key (root only)"
 if [ ! -f /etc/poketree.env ]; then

@@ -6,8 +6,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,50 +27,49 @@ jobs:
       - run: npm run server:build
       - run: npm run build
         env:
-          VITE_SERVER_URL: ${{ vars.SERVER_URL }} # wss://… of the deployed game server; unset = offline build
-      - uses: actions/upload-pages-artifact@v3
+          VITE_SERVER_URL: ${{ vars.SERVER_URL || 'wss://poketree.phantasm.biz' }}
+      - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:
-          path: dist
+          name: poketree-build
+          path: |
+            dist
+            dist-server/main.cjs
 
   deploy:
     needs: check
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-
-  server:
-    needs: check
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
     env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
     steps:
-      - if: env.DEPLOY_HOST == ''
-        run: echo "::notice::DEPLOY_HOST secret not set; game server not deployed"
-      - if: env.DEPLOY_HOST != ''
-        uses: actions/checkout@v4
-      - if: env.DEPLOY_HOST != ''
-        uses: actions/setup-node@v4
+      - if: env.DEPLOY_SSH_KEY == ''
+        run: echo "::notice::DEPLOY_SSH_KEY secret not set; skipping deploy to poketree.phantasm.biz"
+      - if: env.DEPLOY_SSH_KEY != ''
+        uses: actions/download-artifact@v4
         with:
-          node-version: 24
-          cache: npm
-      - if: env.DEPLOY_HOST != ''
-        run: npm ci && npm run server:build
-      # copies the one-file server to the droplet and restarts it (the deploy user may only restart this service)
-      - if: env.DEPLOY_HOST != ''
+          name: poketree-build
+      - if: env.DEPLOY_SSH_KEY != ''
         env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || '157.230.117.212' }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'deploy' }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$DEPLOY_HOST" > ~/.ssh/known_hosts
+          fi
+          tar -czf - -C dist . | ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" '
+            set -e
+            rm -rf /var/www/poketree.new /var/www/poketree.old
+            mkdir -p /var/www/poketree.new
+            tar -xzf - -C /var/www/poketree.new
+            [ -d /var/www/poketree ] && mv /var/www/poketree /var/www/poketree.old || true
+            mv /var/www/poketree.new /var/www/poketree
+            rm -rf /var/www/poketree.old
+          '
           scp -i ~/.ssh/deploy dist-server/main.cjs "$DEPLOY_USER@$DEPLOY_HOST:/opt/poketree/main.cjs.new"
           ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" 'mv /opt/poketree/main.cjs.new /opt/poketree/main.cjs && sudo systemctl restart poketree'
