@@ -64,12 +64,8 @@ jobs:
           fi
           tar -czf - -C dist . | ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" '
             set -e
-            rm -rf /var/www/poketree.new /var/www/poketree.old
-            mkdir -p /var/www/poketree.new
-            tar -xzf - -C /var/www/poketree.new
-            [ -d /var/www/poketree ] && mv /var/www/poketree /var/www/poketree.old || true
-            mv /var/www/poketree.new /var/www/poketree
-            rm -rf /var/www/poketree.old
+            find /var/www/poketree -mindepth 1 -maxdepth 1 ! -name ".well-known" -exec rm -rf {} +
+            tar -xzf - -C /var/www/poketree
           '
           scp -i ~/.ssh/deploy dist-server/main.cjs "$DEPLOY_USER@$DEPLOY_HOST:/opt/poketree/main.cjs.new"
           ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" 'mv /opt/poketree/main.cjs.new /opt/poketree/main.cjs && sudo systemctl restart poketree'
