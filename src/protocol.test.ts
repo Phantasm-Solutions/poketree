@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import manifest from '../assets/manifest.json';
-import { TENNIS_COURTS, parseClient, parseMatchClient, validDevice } from './protocol';
+import { NAME_MAX, TENNIS_COURTS, parseClient, parseMatchClient, validDevice } from './protocol';
 
 const ok = { t: 'me', char: 'runner', name: [3, 15], x: 10, y: 20, dir: 'east', moving: true };
 const raw = (o: object) => JSON.stringify(o);
@@ -9,6 +9,11 @@ const raw = (o: object) => JSON.stringify(o);
 describe('parseClient', () => {
   it('accepts a valid state and drops extra fields', () => {
     expect(parseClient(raw({ ...ok, extra: 'x' }))).toEqual(ok);
+  });
+
+  it('accepts and normalizes custom text names', () => {
+    expect(parseClient(raw({ ...ok, name: '  Bob   Ali  ' }))).toEqual({ ...ok, name: 'Bob Ali' });
+    expect(parseClient(raw({ ...ok, name: 'سيف' }))).toEqual({ ...ok, name: 'سيف' });
   });
 
   it('accepts joining and leaving the tennis queue', () => {
@@ -30,7 +35,9 @@ describe('parseClient', () => {
     ['name word out of range', raw({ ...ok, name: [0, 16] })],
     ['fractional name word', raw({ ...ok, name: [0.5, 1] })],
     ['three-word name', raw({ ...ok, name: [0, 1, 2] })],
-    ['text name', raw({ ...ok, name: 'Bob' })],
+    ['empty text name', raw({ ...ok, name: '   ' })],
+    ['too long text name', raw({ ...ok, name: 'a'.repeat(NAME_MAX + 1) })],
+    ['control chars in name', raw({ ...ok, name: 'Bob\n' })],
     ['too long', raw({ ...ok, pad: 'a'.repeat(300) })],
   ])('rejects %s', (_n, s) => {
     expect(parseClient(s)).toBeNull();

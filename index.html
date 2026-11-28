@@ -54,6 +54,11 @@
       #pick-list span { image-rendering: pixelated; }
       #name-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; font-size: 18px; }
       #name-row button { width: 44px; height: 44px; font-size: 22px; padding: 0; }
+      #my-name {
+        font: 600 18px system-ui, sans-serif; color: #fff; background: #ffffff1a; border: 1px solid #ffffff4d;
+        border-radius: 6px; padding: 8px 10px; width: 12em; max-width: 50vw; text-align: center;
+      }
+      #my-name:focus { outline: 2px solid #f2c14e; border-color: transparent; background: #ffffff26; }
     </style>
   </head>
   <body>
@@ -62,7 +67,7 @@
     <button id="change" type="button">⇄</button>
     <div id="place" role="status" aria-live="polite"></div>
     <div id="picker" hidden>
-      <div id="name-row"><span id="name-title"></span> <strong id="my-name"></strong> <button id="reroll" type="button">🎲</button></div>
+      <div id="name-row"><label id="name-title" for="my-name"></label> <input id="my-name" type="text" maxlength="20" autocomplete="off" dir="auto" /> <button id="reroll" type="button">🎲</button></div>
       <h2 id="pick-title"></h2>
       <div id="pick-list"></div>
     </div>

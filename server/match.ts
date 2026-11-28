@@ -159,8 +159,10 @@ export class Match {
   private async save() {
     const { club, players } = this.setup;
     const s = this.state;
+    // `matches.player_*_name` is smallint[2] in Supabase; fall back to [0, 0] for custom text names.
+    const dbName = (n: MatchPlayer['name']): [number, number] => (Array.isArray(n) ? n : [0, 0]);
     const row = {
-      player_a_name: players.a.name, player_b_name: players.b.name,
+      player_a_name: dbName(players.a.name), player_b_name: dbName(players.b.name),
       player_a_device: players.a.device, player_b_device: players.b.device,
       score_a: s.score.a, score_b: s.score.b, winner: s.winner, ended_by: this.forfeit ? 'forfeit' : 'score',
       started_at: new Date(this.startedAt).toISOString(), ended_at: new Date().toISOString(),

@@ -20,9 +20,10 @@ export const SEND_MS = 200;
 
 export const CHARACTER_IDS = ['tennis_boy', 'ponytail_girl', 'football_teen', 'runner', 'club_dad', 'hijabi_girl'] as const;
 export const DIRS = ['south', 'east', 'north', 'west'] as const;
-/** Names are two word indices (adjective, noun); each phone shows them in its own language. No typing, because children play. */
+/** Names are two word indices (adjective, noun) shown in each phone's language, or a custom text name. */
 export const NAME_WORDS = 16;
-export type Name = [adj: number, noun: number];
+export const NAME_MAX = 20;
+export type Name = [adj: number, noun: number] | string;
 
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 export type Dir = (typeof DIRS)[number];
@@ -80,6 +81,23 @@ export type ClientMsg = ({ t: 'me' } & Me) | { t: 'queue'; on: boolean };
 const MAX_COORD = 10_000;
 const word = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < NAME_WORDS;
 const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_COORD;
+const hasControl = (s: string) => [...s].some((c) => {
+  const cp = c.codePointAt(0)!;
+  return cp < 0x20 || cp === 0x7f;
+});
+
+/** Trim and collapse spaces in a custom player name; null when empty, too long, or containing control chars. */
+export function cleanName(v: unknown): string | null {
+  if (typeof v !== 'string' || hasControl(v)) return null;
+  const s = v.trim().replace(/\s+/g, ' ');
+  return s.length >= 1 && s.length <= NAME_MAX ? s : null;
+}
+
+/** Validate either a word-pair Name or a custom text Name; returns the normalized Name or null. */
+export function parseName(v: unknown): Name | null {
+  if (Array.isArray(v) && v.length === 2 && v.every(word)) return [v[0], v[1]];
+  return cleanName(v);
+}
 
 /** Validate a phone's message on the server; anything malformed is null. */
 export function parseClient(raw: unknown): ClientMsg | null {
@@ -91,9 +109,9 @@ export function parseClient(raw: unknown): ClientMsg | null {
     return null;
   }
   if (m?.t === 'queue') return typeof m.on === 'boolean' ? { t: 'queue', on: m.on } : null;
+  const name = parseName(m?.name);
   if (m?.t !== 'me' || !CHARACTER_IDS.includes(m.char as CharacterId) || !DIRS.includes(m.dir as Dir)
-    || !coord(m.x) || !coord(m.y) || typeof m.moving !== 'boolean'
-    || !Array.isArray(m.name) || m.name.length !== 2 || !m.name.every(word)) return null;
+    || !coord(m.x) || !coord(m.y) || typeof m.moving !== 'boolean' || name === null) return null;
   // rebuild so extra fields never reach other phones
-  return { t: 'me', char: m.char as CharacterId, name: [m.name[0], m.name[1]], x: m.x, y: m.y, dir: m.dir as Dir, moving: m.moving };
+  return { t: 'me', char: m.char as CharacterId, name, x: m.x, y: m.y, dir: m.dir as Dir, moving: m.moving };
 }

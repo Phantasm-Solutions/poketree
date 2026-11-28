@@ -21,6 +21,7 @@
   "zone_multi_court": "Multi-sport court",
   "zone_main_gate": "Main gate",
   "yourName": "Your name",
+  "namePlaceholder": "Enter your name",
   "anotherName": "Another name",
   "nameFormat": "{adj} {noun}",
   "nameAdj_0": "Swift",

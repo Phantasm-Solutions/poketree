@@ -21,6 +21,7 @@
   "zone_multi_court": "الملعب متعدد الرياضات",
   "zone_main_gate": "البوابة الرئيسية",
   "yourName": "اسمك",
+  "namePlaceholder": "اكتب اسمك",
   "anotherName": "اسم آخر",
   "nameFormat": "{noun} {adj}",
   "nameAdj_0": "السريع",

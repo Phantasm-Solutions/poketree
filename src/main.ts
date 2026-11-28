@@ -5,7 +5,7 @@ import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './c
 import { type Key, getLang, isRtl, setLang, t } from './i18n';
 import { myName, nameText, randomName, saveName } from './names';
 import { connectWorld, matchLive, type Status } from './net';
-import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg } from './protocol';
+import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg, cleanName } from './protocol';
 import { integerFit } from './scale';
 import { type MatchStart, TennisScene, forgetMatch, matchLabels, rememberMatch, savedMatch } from './tennisScene';
 import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
@@ -250,6 +250,7 @@ class MapScene extends Phaser.Scene {
   setName(n: Name) {
     this.name = n;
     this.myLabel?.setText(nameText(n));
+    this.sendState(true);
   }
 
   /** Redraw every name in the current language (also after the browser drops background canvases). */
@@ -272,7 +273,8 @@ class MapScene extends Phaser.Scene {
     const sh = manifest.spritesheets[`char_${p.char}`];
     const o = this.others.get(p.id)
       ?? { p, x: p.x, y: p.y, sprite: this.add.sprite(p.x, p.y, `char_${p.char}`), label: this.makeLabel(p.name) };
-    if (o.p.name[0] !== p.name[0] || o.p.name[1] !== p.name[1]) o.label.setText(nameText(p.name));
+    const sameName = (a: Name, b: Name) => (typeof a === 'string' || typeof b === 'string' ? a === b : a[0] === b[0] && a[1] === b[1]);
+    if (!sameName(o.p.name, p.name)) o.label.setText(nameText(p.name));
     o.p = p;
     o.sprite.setOrigin(0.5, sh.feet / sh.frameHeight);
     this.others.set(p.id, o);
@@ -433,10 +435,11 @@ window.addEventListener('resize', () => {
 const el = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
 const scene = () => game.scene.getScene('map') as MapScene | null;
 const picker = el<HTMLDivElement>('picker');
+const nameInput = el<HTMLInputElement>('my-name');
 const pickerOpen = () => !picker.hidden;
 
 function showPicker() {
-  el('my-name').textContent = nameText(scene()?.name ?? myName());
+  nameInput.value = nameText(scene()?.name ?? myName());
   picker.hidden = false;
   el<HTMLButtonElement>('pick-list').querySelector('button')?.focus();
 }
@@ -496,9 +499,10 @@ const labels = () => {
   matchLabels();
   updatePlay();
   el('name-title').textContent = t('yourName');
+  nameInput.placeholder = t('namePlaceholder');
   el('reroll').setAttribute('aria-label', t('anotherName'));
   el('reroll').title = t('anotherName');
-  el('my-name').textContent = nameText(scene()?.name ?? myName());
+  nameInput.value = nameText(scene()?.name ?? myName());
   for (const b of el('pick-list').querySelectorAll('button')) b.setAttribute('aria-label', `${t('character')} ${b.dataset.n}`);
 };
 el('lang').addEventListener('click', () => {
@@ -510,11 +514,28 @@ el('zoom-in').addEventListener('click', () => { scene()?.endIntro(); scene()?.zo
 el('zoom-out').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(-1); });
 el('change').addEventListener('click', showPicker);
 document.addEventListener('visibilitychange', () => document.hidden || scene()?.relabel());
+const applyCustomName = (raw: string) => {
+  const clean = cleanName(raw);
+  const cur = scene()?.name ?? myName();
+  if (!clean || clean === nameText(cur)) return;
+  saveName(clean);
+  scene()?.setName(clean);
+};
+nameInput.addEventListener('focus', () => scene()?.input.keyboard?.disableGlobalCapture());
+nameInput.addEventListener('input', () => applyCustomName(nameInput.value));
+nameInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') nameInput.blur();
+});
+nameInput.addEventListener('blur', () => {
+  scene()?.input.keyboard?.enableGlobalCapture();
+  applyCustomName(nameInput.value);
+  nameInput.value = nameText(scene()?.name ?? myName());
+});
 el('reroll').addEventListener('click', () => {
   const n = randomName();
   saveName(n);
   scene()?.setName(n);
-  el('my-name').textContent = nameText(n);
+  nameInput.value = nameText(n);
 });
 setLang('en');
 labels();
