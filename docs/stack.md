@@ -13,7 +13,7 @@ Status: **approved 2026-11-19**; the product owner delegated all stack decisions
 | Staging | GitHub Pages | No new account; deploys from the repo |
 | Strings | `en.json` / `ar.json` with a right-to-left switch | English and Arabic from day one |
 | Tests | Vitest | Runs from the terminal, no setup |
-| Game server (Phase 3) | Node 24 + `ws`, code in `server/`, on Phantasm's DigitalOcean droplet behind nginx | Phantasm already runs servers and the domain there (switched from Cloudflare 2026-11-28 at the user's request); TypeScript, so rules are shared with the phone |
+| Game server (Phase 3) | Node 24 + `ws`, code in `server/`, on Phantasm's DigitalOcean droplet web101 behind Apache, at poketree.phantasm.biz | Phantasm already runs servers and the domain there (switched from Cloudflare 2026-11-28 at the user's request); TypeScript, so rules are shared with the phone |
 
 Monthly cost now: $0 extra (GitHub free, Supabase free tier; the game server shares Phantasm's existing droplet).
 

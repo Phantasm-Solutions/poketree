@@ -14,7 +14,7 @@ Done when:
 
 At the user's request the server moved off Cloudflare to Phantasm's existing DigitalOcean droplet, where the
 phantasm domain already lives. It is now one Node process (`server/main.ts`: `world.ts`, `match.ts`) with the same
-messages, rules and rooms, deployed by CI over SSH behind nginx (`docs/deploy.md`). No extra monthly cost.
+messages, rules and rooms, deployed by CI over SSH to web101 behind Apache, at `poketree.phantasm.biz` (`docs/deploy.md`). No extra monthly cost.
 All three check scripts pass against it: world 20/20, match 14/14, and the 30-bot load test (p50 2 ms, p95 5 ms,
 max 21 ms; no drops). The Cloudflare notes below are kept as history.
 

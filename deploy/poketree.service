@@ -1,5 +1,4 @@
-# systemd unit for the game server. Install: copy to /etc/systemd/system/, then
-#   systemctl daemon-reload && systemctl enable --now poketree
+# systemd unit for the game server on web101. Installed by deploy/setup-web101.sh.
 # Secrets (SUPABASE_SERVICE_KEY) live in /etc/poketree.env on the server only, readable by root.
 [Unit]
 Description=Poketree game server
@@ -9,13 +8,16 @@ Wants=network-online.target
 [Service]
 User=poketree
 WorkingDirectory=/opt/poketree
-ExecStart=/usr/bin/node /opt/poketree/main.cjs
+# Node's build for older Linux (Ubuntu 18.04 has glibc 2.27; regular Node 18+ builds need 2.28)
+ExecStart=/opt/node24/bin/node /opt/poketree/main.cjs
 Environment=HOST=127.0.0.1
 Environment=PORT=8787
 Environment=SUPABASE_URL=https://qmxoinhlobmcxpdzqyyj.supabase.co
 EnvironmentFile=-/etc/poketree.env
 Restart=always
 RestartSec=2
+# a shared 1 GB box: keep the game server small and contained
+MemoryLimit=200M
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

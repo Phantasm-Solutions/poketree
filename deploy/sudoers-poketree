@@ -1,0 +1,2 @@
+# lets the deploy user (and CI, which logs in as deploy) restart the game server, and nothing else, without a password
+deploy ALL=(root) NOPASSWD: /bin/systemctl restart poketree, /usr/bin/systemctl restart poketree
