@@ -11,6 +11,15 @@ export function fitLevel(viewW: number, viewH: number, mapW: number, mapH: numbe
   return best;
 }
 
+/** Zoom for the Navigate overview: the closest level that still fits the map on at least one axis (drag for the rest). */
+export function overviewLevel(viewW: number, viewH: number, mapW: number, mapH: number): number {
+  let best = 0;
+  ZOOMS.forEach((z, i) => {
+    if (mapW * z <= viewW || mapH * z <= viewH) best = i;
+  });
+  return best;
+}
+
 export const stepLevel = (level: number, dir: number): number =>
   Math.min(ZOOMS.length - 1, Math.max(0, level + Math.sign(dir)));
 

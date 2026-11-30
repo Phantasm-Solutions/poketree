@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera';
+import { ZOOMS, clampScroll, fitLevel, overviewLevel, scrollForZoom, stepLevel } from './camera';
 
 describe('map camera', () => {
   it('fits the whole 3072 x 2176 map', () => {
@@ -32,5 +32,11 @@ describe('map camera', () => {
     });
     const s1 = scrollForZoom(s0, 0.5, 1, 300, 100, view.w, view.h);
     expect(world(s1, 1, 300, 100)).toEqual(world(s0, 0.5, 300, 100));
+  });
+
+  it('picks an overview zoom that fits the map on at least one side', () => {
+    const map = { w: 3072, h: 2176 };
+    expect(ZOOMS[overviewLevel(638, 308, map.w, map.h)]).toBe(0.125); // desktop: the whole club
+    expect(ZOOMS[overviewLevel(375, 812, map.w, map.h)]).toBe(0.25); // phone: full height, drag sideways
   });
 });

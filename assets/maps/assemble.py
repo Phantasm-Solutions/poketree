@@ -270,7 +270,7 @@ json.dump(out, open(os.path.join(pub, "maps", "ngsc.tmj"), "w"))
 
 manifest = dict(version=1, maps=dict(ngsc="maps/ngsc.tmj"),
                 tilesets={"terrain": "maps/terrain.png", "collision": "maps/collision.png"},
-                images={k: f"sprites/{k}.png" for k in sorted(used)})
+                images={**{k: f"sprites/{k}.png" for k in sorted(used)}, "minimap": "maps/minimap.png"})
 try:  # keep entries other scripts own (pack_characters.py writes "spritesheets")
     manifest = {**json.load(open(A("assets/manifest.json"))), **manifest}
 except FileNotFoundError:
@@ -291,6 +291,10 @@ for p in sorted(props, key=lambda p: p["y"] + p["h"]):
         im = im.crop((max(0, -px), max(0, -py), im.width, im.height)); px, py = max(px, 0), max(py, 0)
     img.alpha_composite(im, (px, py))
 img.save(A("assets/maps/ngsc-map-preview.png"))
+# the Navigate button's round thumbnail: the middle of the club at 1/8, nearest-neighbour like the game's zoom
+MINI = (1550, 1000, 1152)  # centre x, centre y, side in map pixels
+cx, cy, side = MINI
+img.crop((cx - side // 2, cy - side // 2, cx + side // 2, cy + side // 2)).resize((side // 8, side // 8), Image.NEAREST)     .save(A("public/maps/minimap.png"), optimize=True)
 print("spawn tile:", spawn)
 print(f"terrain tiles repaired: {repaired}; atlas tiles: {NT}; props: {len(props)} "
       f"{dict(Counter(p['key'] for p in props))}; courts: {len(courts)}; blocked: {sum(blocked)}/{W * H}")

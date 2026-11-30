@@ -52,8 +52,8 @@ export function move(g: Grid, x: number, y: number, dx: number, dy: number): { x
   return { x, y };
 }
 
-/** Nearest free tile to (tx, ty) by breadth-first search; the tile itself when free. */
-export function nearestFree(g: Grid, tx: number, ty: number): [number, number] | null {
+/** Nearest free tile to (tx, ty) by breadth-first search; the tile itself when free. `allowed` limits it to tiles marked 1. */
+export function nearestFree(g: Grid, tx: number, ty: number, allowed?: Uint8Array): [number, number] | null {
   tx = Math.min(Math.max(tx, 0), g.w - 1);
   ty = Math.min(Math.max(ty, 0), g.h - 1);
   const seen = new Uint8Array(g.w * g.h);
@@ -61,7 +61,7 @@ export function nearestFree(g: Grid, tx: number, ty: number): [number, number] |
   seen[ty * g.w + tx] = 1;
   for (let i = 0; i < q.length; i++) {
     const [x, y] = q[i];
-    if (!isBlocked(g, x, y)) return [x, y];
+    if (!isBlocked(g, x, y) && (!allowed || allowed[y * g.w + x])) return [x, y];
     for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
       if (nx >= 0 && ny >= 0 && nx < g.w && ny < g.h && !seen[ny * g.w + nx]) {
         seen[ny * g.w + nx] = 1;
@@ -69,6 +69,33 @@ export function nearestFree(g: Grid, tx: number, ty: number): [number, number] |
       }
   }
   return null;
+}
+
+/** Tiles reachable on foot from (tx, ty), as 1s; so a jump never lands in a walled-off pocket. */
+export function reachable(g: Grid, tx: number, ty: number): Uint8Array {
+  const seen = new Uint8Array(g.w * g.h);
+  if (isBlocked(g, tx, ty)) return seen;
+  const q: [number, number][] = [[tx, ty]];
+  seen[ty * g.w + tx] = 1;
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+      if (!isBlocked(g, nx, ny) && !seen[ny * g.w + nx]) {
+        seen[ny * g.w + nx] = 1;
+        q.push([nx, ny]);
+      }
+  }
+  return seen;
+}
+
+/** `tiles` without any tile a prop's picture overlaps, so a jump never hides the character behind a slide or a tree. */
+export function clearOf(g: Grid, tiles: Uint8Array, props: Rect[]): Uint8Array {
+  const out = tiles.slice();
+  for (const p of props)
+    for (let ty = Math.floor(p.y / g.tile); ty <= Math.floor((p.y + p.height - 1) / g.tile); ty++)
+      for (let tx = Math.floor(p.x / g.tile); tx <= Math.floor((p.x + p.width - 1) / g.tile); tx++)
+        if (tx >= 0 && ty >= 0 && tx < g.w && ty < g.h) out[ty * g.w + tx] = 0;
+  return out;
 }
 
 /**
@@ -122,6 +149,28 @@ export function findPath(g: Grid, from: [number, number], to: [number, number]):
   return path.reverse();
 }
 
-/** Name of the zone containing point (x, y), or null. */
-export const zoneAt = (zones: (Rect & { name: string })[], x: number, y: number): string | null =>
-  zones.find((z) => x >= z.x && x < z.x + z.width && y >= z.y && y < z.y + z.height)?.name ?? null;
+/** Name of the zone containing point (x, y), or null; the smallest one where zones overlap (the pitch inside the track). */
+export const zoneAt = (zones: Zone[], x: number, y: number): string | null =>
+  zones.filter((z) => x >= z.x && x < z.x + z.width && y >= z.y && y < z.y + z.height)
+    .reduce<Zone | null>((best, z) => (!best || z.width * z.height < best.width * best.height ? z : best), null)?.name ?? null;
+
+export type Zone = Rect & { name: string };
+
+// Where a zone's title sits and where Navigate lands, as a fraction of its box; the centre unless set here.
+// The running track's centre is the football pitch, so its title and landing go on the north straight; the main pool
+// and covered hall sit side by side, so their titles go to opposite ends to stay apart on a phone.
+const ANCHOR: Record<string, [number, number]> = { running_track: [0.5, 0.09], pool_main: [0.5, 0.1], covered_hall: [0.5, 0.95] };
+export function zoneAnchor(z: Zone): { x: number; y: number } {
+  const [fx, fy] = ANCHOR[z.name] ?? [0.5, 0.5];
+  return { x: z.x + z.width * fx, y: z.y + z.height * fy };
+}
+
+/** Where Navigate puts you for a zone: the tile nearest its anchor, inside the zone, that you could reach on foot. */
+export function arrivalTile(g: Grid, z: Zone, reach: Uint8Array): [number, number] | null {
+  const a = zoneAnchor(z);
+  const inside = reach.map((r, i) => {
+    const x = (i % g.w) * g.tile + g.tile / 2, y = Math.floor(i / g.w) * g.tile + g.tile / 2;
+    return r && x >= z.x && x < z.x + z.width && y >= z.y && y < z.y + z.height ? 1 : 0;
+  });
+  return nearestFree(g, Math.floor(a.x / g.tile), Math.floor(a.y / g.tile), inside.includes(1) ? inside : reach);
+}

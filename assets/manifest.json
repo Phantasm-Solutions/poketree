@@ -27,7 +27,8 @@
     "splash_pad": "sprites/splash_pad.png",
     "stadium": "sprites/stadium.png",
     "tennis_clay": "sprites/tennis_clay.png",
-    "tennis_hard": "sprites/tennis_hard.png"
+    "tennis_hard": "sprites/tennis_hard.png",
+    "minimap": "maps/minimap.png"
   },
   "spritesheets": {
     "char_tennis_boy": {

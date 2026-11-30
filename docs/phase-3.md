@@ -112,6 +112,19 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   - **Cost estimate from these numbers**: Cloudflare bills an incoming websocket message as 1/20 of a request (outgoing ones are free), so 30 people walking about make roughly 7 requests a second, about 26,000 an hour. The free plan's 100,000 Durable Object requests a day cover about 4 hours of 30 people moving constantly; quieter real use goes further. Workers Paid ($5/month) includes 1 million a month, then $0.15 per million. To check on the dashboard once deployed: whether the pings answered without waking the room count as requests.
   - **Still to do, needs the deploy**: the same test against the deployed server while a real phone plays, then two phones on mobile data playing a full match.
 
+## Added after the demo: Navigate (2026-11-30, asked for by the owner, modelled on kodeclubs.com)
+
+- A round mini-map at the bottom corner, labelled Navigate. Tapping it flies the camera out over the club, outlines
+  every zone and puts a title on each. Tapping a title, or anywhere inside a zone, puts the character there and flies
+  back in. The close button or Escape returns without moving.
+- Where you land: the tile nearest the zone's title spot that is inside the zone, reachable on foot from the spawn,
+  and not under a prop's picture. Tested for all 13 zones on the real map.
+- Overview zoom: the whole club on a computer; on a phone, the club's full height, so you drag sideways for the rest.
+  Titles were checked for overlap on both, in English and Arabic.
+- Other players see a jump as a jump. Jumping away from the courts takes you out of the tennis queue, the same as
+  walking away. Navigate is hidden during a match and while picking a character.
+- Where zones overlap, the smallest one now names the spot, so the football pitch wins over the running track.
+
 ## Phase 3 done-criteria, where they stand
 
 - [ ] Two phones on mobile data play a full match with no visible desync: needs the DigitalOcean deploy.

@@ -58,6 +58,29 @@
         font: 600 18px system-ui, sans-serif; color: #fff; background: #ffffff1a; border: 1px solid #ffffff4d;
         border-radius: 6px; padding: 8px 10px; width: 12em; max-width: 50vw; text-align: center;
       }
+      #navigate {
+        position: fixed; bottom: 12px; inset-inline-start: 12px; display: flex; flex-direction: column; align-items: center;
+        gap: 4px; padding: 0; background: none; box-shadow: none; color: #fff; font: 800 12px system-ui, sans-serif;
+        letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 1px 3px #000c;
+      }
+      #nav-thumb {
+        width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 6px #0009;
+        background: #2f6b3a center / cover no-repeat; image-rendering: pixelated; transition: transform .15s;
+      }
+      #navigate:hover #nav-thumb, #navigate:focus-visible #nav-thumb { transform: scale(1.06); }
+      body:has(#picker:not([hidden])) #navigate, body.in-match #navigate, body.navigating #navigate { display: none; }
+      body.navigating :is(#zoom, #change, #play, #place, #lang) { display: none; }
+      #nav[hidden] { display: none; }
+      #nav-hint {
+        position: fixed; top: 16px; left: 50%; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+        font: 600 16px system-ui, sans-serif; color: #fff; background: #1e2430cc; padding: 8px 16px; border-radius: 8px;
+      }
+      #nav-close { position: fixed; top: 12px; inset-inline-end: 12px; width: 44px; height: 44px; font-size: 22px; padding: 0; }
+      #nav-places button {
+        position: fixed; left: 0; top: 0; padding: 6px 12px; border-radius: 999px; white-space: nowrap;
+        font: 700 13px system-ui, sans-serif; background: #fff; color: #1e2430;
+      }
+      #nav-places button:hover, #nav-places button:focus-visible { background: #f2c14e; }
       #my-name:focus { outline: 2px solid #f2c14e; border-color: transparent; background: #ffffff26; }
     </style>
   </head>
@@ -78,6 +101,12 @@
       <button id="match-back" type="button" hidden></button>
     </div>
     <button id="swing" type="button" hidden></button>
+    <button id="navigate" type="button"><span id="nav-thumb"></span><span id="nav-label"></span></button>
+    <div id="nav" hidden>
+      <div id="nav-places"></div>
+      <div id="nav-hint"></div>
+      <button id="nav-close" type="button">✕</button>
+    </div>
     <div id="zoom">
       <button id="zoom-in" type="button">+</button>
       <button id="zoom-out" type="button">−</button>

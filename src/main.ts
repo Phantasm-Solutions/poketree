@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import manifest from '../assets/manifest.json';
-import { ZOOMS, clampScroll, fitLevel, scrollForZoom, stepLevel } from './camera';
+import { ZOOMS, clampScroll, fitLevel, overviewLevel, scrollForZoom, stepLevel } from './camera';
 import { CHARACTERS, type CharacterId, saveCharacter, savedCharacter } from './characters';
 import { type Key, getLang, isRtl, setLang, t } from './i18n';
 import { myName, nameText, randomName, saveName } from './names';
@@ -8,7 +8,7 @@ import { connectWorld, matchLive, type Status } from './net';
 import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg, cleanName } from './protocol';
 import { integerFit } from './scale';
 import { type MatchStart, TennisScene, forgetMatch, matchLabels, rememberMatch, savedMatch } from './tennisScene';
-import { type Grid, type Rect, buildGrid, findPath, move, nearestFree, zoneAt } from './world';
+import { type Grid, type Zone, arrivalTile, buildGrid, clearOf, findPath, move, nearestFree, reachable, zoneAnchor, zoneAt } from './world';
 
 const url = (p: string) => import.meta.env.BASE_URL + p;
 const startedAt = performance.now();
@@ -31,7 +31,8 @@ class MapScene extends Phaser.Scene {
   private follow = false;
   private loadingText?: Phaser.GameObjects.Text;
   private grid!: Grid;
-  private zones: (Rect & { name: string })[] = [];
+  private zones: Zone[] = [];
+  private landing!: Uint8Array; // tiles Navigate may put you on
   private spawn = { x: 0, y: 0 };
   private player?: Phaser.GameObjects.Sprite;
   private who: CharacterId = CHARACTERS[0].id;
@@ -40,6 +41,8 @@ class MapScene extends Phaser.Scene {
   private path: { x: number; y: number }[] = [];
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
   zone: string | null = null;
+  navigating = false;
+  private zoneMarks?: Phaser.GameObjects.Graphics;
   private moving = false;
   name: Name = myName();
   private myLabel?: Phaser.GameObjects.Text;
@@ -85,6 +88,9 @@ class MapScene extends Phaser.Scene {
     this.zones = zoneObjs.filter((o) => o.type === 'zone').map((o) => ({ name: o.name, x: o.x!, y: o.y!, width: o.width!, height: o.height! }));
     const spawn = zoneObjs.find((o) => o.type === 'spawn')!;
     this.spawn = { x: spawn.x!, y: spawn.y! + map.tileHeight / 2 - 4 };
+    // where Navigate may land: tiles reachable on foot from the spawn, out from under every prop's picture
+    this.landing = clearOf(this.grid, reachable(this.grid, Math.floor(this.spawn.x / map.tileWidth), Math.floor((this.spawn.y - 1) / map.tileHeight)),
+      props.map((o) => ({ x: o.x!, y: o.y!, width: o.width!, height: o.height! })));
 
     // one looping animation per character, clip and direction; sheet rows are idle S/E/N/W then walk S/E/N/W
     for (const c of CHARACTERS) {
@@ -152,7 +158,8 @@ class MapScene extends Phaser.Scene {
   update(_time: number, deltaMs: number) {
     this.updateOthers(deltaMs);
     if (this.player && this.myLabel) this.placeLabel(this.myLabel, this.player.x, this.player.y, this.who);
-    if (!this.player || pickerOpen()) return;
+    if (this.navigating) placeTitles();
+    if (!this.player || pickerOpen() || this.navigating) return;
     const step = (SPEED * Math.min(deltaMs, 50)) / 1000;
     const k = this.keys;
     let dx = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
@@ -185,12 +192,7 @@ class MapScene extends Phaser.Scene {
       this.pos = next;
       this.follow = true;
       this.player.setPosition(Math.round(next.x), Math.round(next.y)).setDepth(this.depthAt(next.y));
-      const z = zoneAt(this.zones, next.x, next.y);
-      if (z !== this.zone) {
-        this.zone = z;
-        if (z) showPlace(t(`zone_${z}` as Key));
-        updatePlay();
-      }
+      this.enterZone(zoneAt(this.zones, next.x, next.y));
     }
     if (this.follow && !this.intro) {
       const cam = this.cameras.main;
@@ -200,6 +202,66 @@ class MapScene extends Phaser.Scene {
       this.clamp();
     }
     this.sendState();
+  }
+
+  private enterZone(z: string | null) {
+    if (z === this.zone) return;
+    this.zone = z;
+    if (z) showPlace(t(`zone_${z}` as Key));
+    updatePlay();
+  }
+
+  /** Navigate: fly out over the whole club with every place outlined and titled; tapping one takes you there. */
+  openNavigate() {
+    if (!this.player || this.navigating) return;
+    this.endIntro();
+    this.path = [];
+    this.navigating = true;
+    const { width, height } = this.scale.gameSize;
+    const level = overviewLevel(width, height, this.mapW, this.mapH);
+    const line = 2 / ZOOMS[level]; // 2 screen pixels at the overview zoom
+    const g = (this.zoneMarks = this.add.graphics().setDepth(LABEL_DEPTH - 1));
+    for (const z of this.zones) {
+      g.fillStyle(0xffffff, 0.14).fillRect(z.x, z.y, z.width, z.height);
+      g.lineStyle(line, 0xffffff, 0.75).strokeRect(z.x, z.y, z.width, z.height);
+    }
+    this.glide(this.pos.x, this.pos.y, level, 900, false);
+    showNav(true);
+  }
+
+  /** Back from the overview to the character, wherever it now stands. */
+  closeNavigate() {
+    if (!this.navigating) return;
+    this.navigating = false;
+    this.zoneMarks?.destroy();
+    showNav(false);
+    this.glide(this.pos.x, this.pos.y - 16, ZOOMS.indexOf(1), 900, true);
+  }
+
+  /** Put the character in a place (a walkable spot inside it you could also reach on foot), then zoom back in. */
+  goTo(name: string) {
+    const z = this.zones.find((zone) => zone.name === name);
+    const tile = z && arrivalTile(this.grid, z, this.landing);
+    if (!tile || !this.player) return;
+    const T = this.grid.tile;
+    this.pos = { x: tile[0] * T + T / 2, y: tile[1] * T + T - 4 };
+    this.facing = 'south';
+    this.moving = false;
+    this.player.setPosition(this.pos.x, this.pos.y).setDepth(this.depthAt(this.pos.y)).play(`${this.who}_idle_south`);
+    this.enterZone(zoneAt(this.zones, this.pos.x, this.pos.y));
+    this.sendState(true);
+    this.closeNavigate();
+  }
+
+  /** Where each place's title goes on the page, in CSS pixels. */
+  titleSpots() {
+    const cam = this.cameras.main;
+    const r = this.game.canvas.getBoundingClientRect();
+    const k = r.width / this.scale.gameSize.width;
+    return this.zones.map((z) => {
+      const a = zoneAnchor(z);
+      return { name: z.name, x: r.left + (a.x - cam.worldView.x) * cam.zoom * k, y: r.top + (a.y - cam.worldView.y) * cam.zoom * k };
+    });
   }
 
   /** Tell the world room where we are: on change, at most every SEND_MS (or now, after a reconnect). */
@@ -234,6 +296,7 @@ class MapScene extends Phaser.Scene {
 
   openMatch(m: MatchStart) {
     rememberMatch(m);
+    this.closeNavigate();
     this.path = [];
     this.scene.sleep();
     this.scene.launch('tennis', m);
@@ -305,6 +368,11 @@ class MapScene extends Phaser.Scene {
     if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinched = false;
     if (!tap || !this.player || pickerOpen()) return;
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
+    if (this.navigating) {
+      const z = zoneAt(this.zones, w.x, w.y);
+      if (z) this.goTo(z);
+      return;
+    }
     const T = this.grid.tile;
     const goal = nearestFree(this.grid, Math.floor(w.x / T), Math.floor(w.y / T));
     const tiles = goal && findPath(this.grid, [Math.floor(this.pos.x / T), Math.floor((this.pos.y - 1) / T)], goal);
@@ -315,26 +383,32 @@ class MapScene extends Phaser.Scene {
   /** Show the whole club for a moment, then glide in to the character at the spawn point. */
   private playIntro(x: number, y: number) {
     const target = ZOOMS.indexOf(1);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return this.glide(x, y, target, 0, true);
+    this.intro = true;
+    this.time.delayedCall(1200, () => this.intro && this.glide(x, y, target, 1800, true));
+  }
+
+  /** Move the camera to centre on (x, y) at a zoom level; at once if the phone asks for less motion. */
+  private glide(x: number, y: number, level: number, ms: number, follow: boolean) {
+    const z = ZOOMS[level];
     const { width, height } = this.scale.gameSize;
     // aim at the clamped view so the camera doesn't jump at the map edge when the glide ends
-    const cx = clampScroll(x - width / 2, 1, width, this.mapW) + width / 2;
-    const cy = clampScroll(y - height / 2, 1, height, this.mapH) + height / 2;
+    const cx = clampScroll(x - width / 2, z, width, this.mapW) + width / 2;
+    const cy = clampScroll(y - height / 2, z, height, this.mapH) + height / 2;
     const cam = this.cameras.main;
     const land = () => {
       this.intro = false;
-      this.follow = true;
-      this.level = target;
-      cam.setZoom(ZOOMS[target]).centerOn(cx, cy);
+      this.follow = follow;
+      this.level = level;
+      cam.setZoom(z).centerOn(cx, cy);
       this.clamp();
     };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
+    this.follow = false;
+    if (!ms || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
     this.intro = true;
-    this.time.delayedCall(1200, () => {
-      if (!this.intro) return;
-      cam.pan(cx, cy, 1800, 'Sine.easeInOut');
-      cam.zoomTo(ZOOMS[target], 1800, 'Sine.easeInOut', false, (_c: unknown, done: number) => {
-        if (done === 1 && this.intro) land();
-      });
+    cam.pan(cx, cy, ms, 'Sine.easeInOut', true);
+    cam.zoomTo(z, ms, 'Sine.easeInOut', true, (_c: unknown, done: number) => {
+      if (done === 1 && this.intro) land();
     });
   }
 
@@ -479,6 +553,36 @@ el('swing').addEventListener('pointerdown', (e) => {
 });
 el('match-back').addEventListener('click', () => tennis().leave());
 
+// Navigate: the round mini-map opens the overview; each place gets a title button that follows the map as it pans.
+el('nav-thumb').style.backgroundImage = `url(${url(manifest.images.minimap)})`;
+const navPlaces = el<HTMLDivElement>('nav-places');
+const titles = new Map<string, HTMLButtonElement>();
+function showNav(on: boolean) {
+  document.body.classList.toggle('navigating', on);
+  el<HTMLDivElement>('nav').hidden = !on;
+  titles.clear();
+  navPlaces.replaceChildren();
+  if (!on) return;
+  for (const { name } of scene()?.titleSpots() ?? []) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t(`zone_${name}` as Key);
+    b.addEventListener('click', () => scene()?.goTo(name));
+    titles.set(name, b);
+    navPlaces.append(b);
+  }
+  placeTitles();
+}
+function placeTitles() {
+  for (const s of scene()?.titleSpots() ?? []) {
+    const b = titles.get(s.name);
+    if (b) b.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px) translate(-50%, -50%)`;
+  }
+}
+el('navigate').addEventListener('click', () => scene()?.openNavigate());
+el('nav-close').addEventListener('click', () => scene()?.closeNavigate());
+document.addEventListener('keydown', (e) => e.key === 'Escape' && scene()?.closeNavigate());
+
 let placeTimer = 0;
 function showPlace(text: string) {
   const p = el<HTMLDivElement>('place');
@@ -493,6 +597,11 @@ const labels = () => {
   el('lang').textContent = t('switchLanguage');
   el('zoom-in').setAttribute('aria-label', t('zoomIn'));
   el('zoom-out').setAttribute('aria-label', t('zoomOut'));
+  el('nav-label').textContent = t('navigate');
+  el('nav-hint').textContent = t('navHint');
+  el('nav-close').setAttribute('aria-label', t('closeMap'));
+  el('nav-close').title = t('closeMap');
+  if (scene()?.navigating) showNav(true);
   el('change').setAttribute('aria-label', t('changeCharacter'));
   el('change').title = t('changeCharacter');
   el('pick-title').textContent = t('pickTitle');
