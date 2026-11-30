@@ -125,6 +125,30 @@ If the racket doesn't come out clearly, each redo is 1 generation per direction.
   walking away. Navigate is hidden during a match and while picking a character.
 - Where zones overlap, the smallest one now names the spot, so the football pitch wins over the running track.
 
+## Added after the demo: My account and People (2026-11-30, asked for by the owner)
+
+Decided by the owner: accounts are the club membership number plus mobile number (no SMS check until Phase 5);
+friends are added instantly and one-way; typed names stay, with a rude-word filter.
+
+- **My account** (the round character button, top corner). As a guest: a sign-in form, membership number and mobile
+  number. The first sign-in with a membership number makes the account and binds that mobile to it; a different
+  mobile is refused, and guessing stops after 5 tries a minute per phone or 5 wrong mobiles per number in 10 minutes.
+  The phone stays signed in with a random token (only its SHA-256 is stored). Signed in: name and character (change
+  them here), membership number, mobile masked to its last 3 digits, member since, matches, wins and friends.
+- **People** (the button with the online count). Friends: everyone you added, online first, with Remove. Online now:
+  everyone else in the club right now, with Add friend for signed-in members; guests are marked and can't be added.
+  Friends' names show in gold on the map.
+- Other players only ever see a name and a character, never the numbers. Nothing in the new tables is readable from
+  a phone (RLS on, no policies); only the game server writes them with its service key.
+- Typed names: refused if rude (English and Egyptian Arabic, disguised spellings too); the player is told and keeps
+  the old name. A fixed word list only catches the common words; see the shortcut note in `src/protocol.ts`.
+- Database: `supabase/migrations/20261130000000_members_friends.sql` (members, member_sessions, friends; matches gain
+  member ids and accept typed names, which they previously rejected). Applied to the live project on 2026-11-30.
+- **Needs the server key to last.** Without `SUPABASE_SERVICE_KEY` in `/etc/poketree.env` the live server keeps
+  accounts and friends in memory, and every deploy or restart forgets them.
+- Checked: `scripts/social-check.mjs` (16 checks), RLS tests for the new tables, and in the browser at phone and
+  computer sizes, in English and Arabic.
+
 ## Phase 3 done-criteria, where they stand
 
 - [ ] Two phones on mobile data play a full match with no visible desync: needs the DigitalOcean deploy.

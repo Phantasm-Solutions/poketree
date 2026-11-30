@@ -34,8 +34,8 @@
 ## Layout
 
 - `src/` game code (Phaser 3 + Vite, TypeScript); `src/protocol.ts` is shared with the server
-- `server/` game server (Node + `ws`): `world.ts` the shared world and tennis queue, `match.ts` one match; `deploy/` its setup script, systemd, Apache and sudo files (`docs/deploy.md`)
-- `scripts/` checks against a running server: `world-check.mjs`, `match-check.mjs`, `load-test.mjs`
+- `server/` game server (Node + `ws`): `world.ts` the shared world, tennis queue and sign-in, `match.ts` one match, `accounts.ts` members and friends; `deploy/` its setup script, systemd, Apache and sudo files (`docs/deploy.md`)
+- `scripts/` checks against a running server: `world-check.mjs`, `match-check.mjs`, `social-check.mjs`, `load-test.mjs`
 - `supabase/migrations/`, `supabase/seed.sql` — database schema and seed
 - `assets/maps/` — map sources: `blockout.py` (layout), `courts.py` (court sprites), `assemble.py` (builds the game map into `public/` and `assets/manifest.json`)
 - `public/` — files the game loads (generated; listed in `assets/manifest.json`)

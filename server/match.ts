@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { type MatchPlayer, type MatchServerMsg, REJOIN_MS, parseMatchClient } from '../src/protocol';
 import { type Input, NO_INPUT, type Side, TICK_HZ, type TennisState, ballHeight, newMatch, other, step } from '../src/tennis';
+import type { Accounts } from './accounts';
+import { clubId, db, rest } from './supabase';
 
 /** What the world room hands over when it pairs two players. */
 export interface MatchSetup {
   club: string; // clubs.slug
-  players: Record<Side, MatchPlayer & { key: string; device: string }>;
+  players: Record<Side, MatchPlayer & { key: string; device: string; member?: string }>; // member: account id if signed in
 }
 
 const ARRIVE_MS = 20_000; // both phones must connect within this, or the match is called off
@@ -16,10 +18,15 @@ const FORGET_MS = 10 * 60_000; // a finished match still answers "over" for a wh
 /** All matches in progress, by id. */
 export class Matches {
   private rooms = new Map<string, Match>();
+  private readonly accounts?: Accounts;
+
+  constructor(accounts?: Accounts) {
+    this.accounts = accounts;
+  }
 
   create(setup: MatchSetup): string {
     const id = randomUUID();
-    this.rooms.set(id, new Match(setup, () => setTimeout(() => this.rooms.delete(id), FORGET_MS).unref()));
+    this.rooms.set(id, new Match(setup, () => setTimeout(() => this.rooms.delete(id), FORGET_MS).unref(), this.accounts));
     return id;
   }
 
@@ -47,10 +54,12 @@ export class Match {
   private away: Partial<Record<Side, number>> = {};
   private readonly setup: MatchSetup;
   private readonly onDone: () => void;
+  private readonly accounts?: Accounts;
 
-  constructor(setup: MatchSetup, onDone: () => void) {
+  constructor(setup: MatchSetup, onDone: () => void, accounts?: Accounts) {
     this.setup = setup;
     this.onDone = onDone;
+    this.accounts = accounts;
     this.arrive = setTimeout(() => this.callOff(), ARRIVE_MS);
   }
 
@@ -159,21 +168,18 @@ export class Match {
   private async save() {
     const { club, players } = this.setup;
     const s = this.state;
-    // `matches.player_*_name` is smallint[2] in Supabase; fall back to [0, 0] for custom text names.
-    const dbName = (n: MatchPlayer['name']): [number, number] => (Array.isArray(n) ? n : [0, 0]);
     const row = {
-      player_a_name: dbName(players.a.name), player_b_name: dbName(players.b.name),
+      player_a_name: players.a.name, player_b_name: players.b.name,
       player_a_device: players.a.device, player_b_device: players.b.device,
+      player_a_member: players.a.member ?? null, player_b_member: players.b.member ?? null,
       score_a: s.score.a, score_b: s.score.b, winner: s.winner, ended_by: this.forfeit ? 'forfeit' : 'score',
       started_at: new Date(this.startedAt).toISOString(), ended_at: new Date().toISOString(),
     };
-    // server-only key: an environment variable on the server, never in the repo or on phones
-    const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
-    if (!url || !key) return console.log('match over (not saved: no Supabase key)', JSON.stringify(row));
-    const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
-    const clubs = await (await fetch(`${url}/rest/v1/clubs?slug=eq.${encodeURIComponent(club)}&select=id`, { headers })).json() as { id: string }[];
-    const res = await fetch(`${url}/rest/v1/matches`, { method: 'POST', headers, body: JSON.stringify({ ...row, club_id: clubs[0]?.id }) });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    if (!db) {
+      this.accounts?.recordMatch?.(players.a.member, players.b.member, s.winner!);
+      return console.log('match over (not saved: no Supabase key)', JSON.stringify(row));
+    }
+    await rest('matches', { method: 'POST', body: { ...row, club_id: await clubId(club) }, prefer: 'return=minimal' });
   }
 
   private broadcast(m: MatchServerMsg) {

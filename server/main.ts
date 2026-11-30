@@ -8,7 +8,9 @@ import { createServer } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { MATCH_PATH, WORLD_PATH } from '../src/protocol';
+import { makeAccounts } from './accounts';
 import { Matches } from './match';
+import { db } from './supabase';
 import { World } from './world';
 
 const CLUB = 'ngsc'; // one club for now; more clubs get their own world room
@@ -16,8 +18,10 @@ const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const MATCH_ID = /^[0-9a-f-]{36}$/;
 
-const matches = new Matches();
-const world = new World(CLUB, matches);
+const accounts = makeAccounts(CLUB);
+const matches = new Matches(accounts);
+const world = new World(CLUB, matches, accounts);
+if (!db) console.log('no SUPABASE_SERVICE_KEY: accounts, friends and match results live in memory until restart');
 // phones send at most 200 characters; anything bigger is not ours
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 

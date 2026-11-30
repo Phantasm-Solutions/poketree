@@ -7,6 +7,7 @@ import { myName, nameText, randomName, saveName } from './names';
 import { connectWorld, matchLive, type Status } from './net';
 import { DIRS, type Me, type Name, type Player, SEND_MS, type ServerMsg, cleanName } from './protocol';
 import { integerFit } from './scale';
+import { avatar, closeSocial, initSocial, onSocial, peopleChanged, render as renderSocial } from './social';
 import { type MatchStart, TennisScene, forgetMatch, matchLabels, rememberMatch, savedMatch } from './tennisScene';
 import { type Grid, type Zone, arrivalTile, buildGrid, clearOf, findPath, move, nearestFree, reachable, zoneAnchor, zoneAt } from './world';
 
@@ -16,6 +17,7 @@ const SPEED = 96; // px per second, 3 tiles
 const CLIPS = ['idle', 'walk'] as const;
 const TAP = { px: 8, ms: 500 }; // a press that moves less and lasts less than this is a tap
 const LABEL_DEPTH = 10; // names draw over everything on the map
+const FRIEND_COLOR = '#f2c14e'; // friends' names on the map
 const LABEL_STYLE = {
   fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#ffffff', stroke: '#1e2430', strokeThickness: 3, resolution: 2,
 };
@@ -49,6 +51,7 @@ class MapScene extends Phaser.Scene {
   private sent = { key: '', at: 0 };
   /** Other players online, drawn where the server last saw them and eased toward each update. */
   private others = new Map<string, { p: Player; x: number; y: number; sprite: Phaser.GameObjects.Sprite; label: Phaser.GameObjects.Text }>();
+  private friendIds = new Set<string>();
 
   constructor() {
     super('map');
@@ -214,6 +217,7 @@ class MapScene extends Phaser.Scene {
   /** Navigate: fly out over the whole club with every place outlined and titled; tapping one takes you there. */
   openNavigate() {
     if (!this.player || this.navigating) return;
+    closeSocial();
     this.endIntro();
     this.path = [];
     this.navigating = true;
@@ -276,6 +280,9 @@ class MapScene extends Phaser.Scene {
   }
 
   onNet(m: ServerMsg) {
+    onSocial(m);
+    if (m.t === 'account' || m.t === 'friends') return;
+    if (m.t === 'welcome' || m.t === 'player' || m.t === 'leave') queueMicrotask(peopleChanged);
     if (m.t === 'welcome') {
       this.clearOthers();
       for (const p of m.players) this.upsertOther(p);
@@ -296,10 +303,26 @@ class MapScene extends Phaser.Scene {
 
   openMatch(m: MatchStart) {
     rememberMatch(m);
+    closeSocial();
     this.closeNavigate();
     this.path = [];
     this.scene.sleep();
     this.scene.launch('tennis', m);
+  }
+
+  /** Everyone else in the world room, as last heard. */
+  players() {
+    return [...this.others.values()].map((o) => o.p);
+  }
+
+  /** Friends' names show in gold on the map. */
+  markFriends(ids: Set<string>) {
+    this.friendIds = ids;
+    for (const o of this.others.values()) this.colorLabel(o);
+  }
+
+  private colorLabel(o: { p: Player; label: Phaser.GameObjects.Text }) {
+    o.label.setColor(o.p.m && this.friendIds.has(o.p.m) ? FRIEND_COLOR : '#ffffff');
   }
 
   clearOthers() {
@@ -314,6 +337,12 @@ class MapScene extends Phaser.Scene {
     this.name = n;
     this.myLabel?.setText(nameText(n));
     this.sendState(true);
+    renderSocial();
+  }
+
+  /** My look, for the account panel. */
+  look() {
+    return { name: this.name, char: this.who };
   }
 
   /** Redraw every name in the current language (also after the browser drops background canvases). */
@@ -340,6 +369,7 @@ class MapScene extends Phaser.Scene {
     if (!sameName(o.p.name, p.name)) o.label.setText(nameText(p.name));
     o.p = p;
     o.sprite.setOrigin(0.5, sh.feet / sh.frameHeight);
+    this.colorLabel(o);
     this.others.set(p.id, o);
   }
 
@@ -489,6 +519,7 @@ let netStatus: Status = 'offline';
 let net: ReturnType<typeof connectWorld> | null = null;
 const connect = () => (net ??= connectWorld((m) => scene()?.onNet(m), (s) => {
   netStatus = s;
+  renderSocial();
   if (s === 'offline') {
     scene()?.clearOthers(); // stale until the next welcome
     setQueued(false); // the server forgets the queue when we drop
@@ -523,12 +554,12 @@ for (const [i, c] of CHARACTERS.entries()) {
   b.type = 'button';
   b.dataset.n = String(i + 1);
   // first frame of the idle-south row, shown at 2x
-  const sh = manifest.spritesheets[`char_${c.id}`];
-  b.innerHTML = `<span style="width:${sh.frameWidth * 2}px;height:${sh.frameHeight * 2}px;background:url(${url(sh.path)}) 0 0 / ${sh.frameWidth * sh.columns * 2}px auto no-repeat"></span>`;
+  b.append(avatar(c.id, 2));
   b.addEventListener('click', () => {
     saveCharacter(c.id);
     picker.hidden = true;
     scene()?.start(c.id);
+    renderSocial();
   });
   el('pick-list').append(b);
 }
@@ -602,11 +633,10 @@ const labels = () => {
   el('nav-close').setAttribute('aria-label', t('closeMap'));
   el('nav-close').title = t('closeMap');
   if (scene()?.navigating) showNav(true);
-  el('change').setAttribute('aria-label', t('changeCharacter'));
-  el('change').title = t('changeCharacter');
   el('pick-title').textContent = t('pickTitle');
   matchLabels();
   updatePlay();
+  renderSocial();
   el('name-title').textContent = t('yourName');
   nameInput.placeholder = t('namePlaceholder');
   el('reroll').setAttribute('aria-label', t('anotherName'));
@@ -621,7 +651,6 @@ el('lang').addEventListener('click', () => {
 });
 el('zoom-in').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(1); });
 el('zoom-out').addEventListener('click', () => { scene()?.endIntro(); scene()?.zoomBy(-1); });
-el('change').addEventListener('click', showPicker);
 document.addEventListener('visibilitychange', () => document.hidden || scene()?.relabel());
 const applyCustomName = (raw: string) => {
   const clean = cleanName(raw);
@@ -630,13 +659,15 @@ const applyCustomName = (raw: string) => {
   saveName(clean);
   scene()?.setName(clean);
 };
-nameInput.addEventListener('focus', () => scene()?.input.keyboard?.disableGlobalCapture());
+document.addEventListener('focusin', (e) => e.target instanceof HTMLInputElement && scene()?.input.keyboard?.disableGlobalCapture());
+document.addEventListener('focusout', (e) => e.target instanceof HTMLInputElement && scene()?.input.keyboard?.enableGlobalCapture());
 nameInput.addEventListener('input', () => applyCustomName(nameInput.value));
 nameInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') nameInput.blur();
 });
 nameInput.addEventListener('blur', () => {
-  scene()?.input.keyboard?.enableGlobalCapture();
+  const typed = nameInput.value.trim();
+  if (typed && typed !== nameText(scene()?.name ?? myName()) && !cleanName(typed)) showPlace(t('nameNotAllowed'));
   applyCustomName(nameInput.value);
   nameInput.value = nameText(scene()?.name ?? myName());
 });
@@ -645,6 +676,15 @@ el('reroll').addEventListener('click', () => {
   saveName(n);
   scene()?.setName(n);
   nameInput.value = nameText(n);
+});
+initSocial({
+  send: (m) => net?.send(m),
+  online: () => netStatus === 'online',
+  players: () => scene()?.players() ?? [],
+  me: () => scene()?.look() ?? { name: myName(), char: savedCharacter() ?? CHARACTERS[0].id },
+  openPicker: showPicker,
+  onFriends: (ids) => scene()?.markFriends(ids),
+  toast: showPlace,
 });
 setLang('en');
 labels();

@@ -15,7 +15,61 @@
       #lang { position: fixed; top: 12px; inset-inline-end: 12px; padding: 8px 14px; }
       #zoom { position: fixed; bottom: 16px; inset-inline-end: 12px; display: flex; flex-direction: column; gap: 8px; }
       #zoom button { width: 44px; height: 44px; font-size: 24px; line-height: 1; padding: 0; }
-      #change { position: fixed; top: 12px; inset-inline-start: 12px; width: 44px; height: 44px; font-size: 20px; padding: 0; }
+      #top-start { position: fixed; top: 12px; inset-inline-start: 12px; display: flex; gap: 8px; align-items: center; }
+      #me-btn {
+        width: 48px; height: 48px; padding: 0; border-radius: 50%; overflow: hidden; display: flex; align-items: flex-start;
+        justify-content: center; background: #86c45a; border: 3px solid #fff;
+      }
+      #me-btn.signed-in { border-color: #f2c14e; }
+      #me-btn .avatar { margin-top: -2px; transform: scale(1.5); transform-origin: top center; }
+      #people-btn { height: 40px; padding: 0 14px; border-radius: 20px; font-weight: 600; }
+      .avatar { display: inline-block; flex: none; image-rendering: pixelated; }
+      #sheet {
+        position: fixed; inset: auto 0 0 0; max-height: 82vh; overflow: auto; box-sizing: border-box; z-index: 2;
+        padding: 12px 16px 24px; background: #1e2430f5; color: #fff; font: 16px system-ui, sans-serif;
+        border-radius: 16px 16px 0 0; box-shadow: 0 -4px 16px #0007;
+      }
+      @media (min-width: 720px) {
+        #sheet { inset: 72px auto 16px 12px; inset-inline-start: 12px; inset-inline-end: auto; width: 360px; max-height: none; border-radius: 16px; }
+      }
+      #sheet[hidden] { display: none; }
+      #sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      #sheet h2 { margin: 0; font-size: 20px; }
+      #sheet h3 { margin: 18px 0 8px; font-size: 15px; color: #c9d1dc; font-weight: 600; }
+      #sheet-close { width: 40px; height: 40px; padding: 0; font-size: 18px; background: #ffffff1a; color: #fff; box-shadow: none; }
+      #sheet .profile { display: flex; align-items: center; gap: 12px; padding: 8px 0 4px; }
+      #sheet .profile .avatar { background-color: #86c45a; border-radius: 12px; }
+      #sheet .big-name { font-size: 22px; font-weight: 700; }
+      #sheet .link { background: none; box-shadow: none; color: #f2c14e; padding: 4px 0; font-size: 15px; text-decoration: underline; }
+      #sheet .card { background: #ffffff12; border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+      #sheet .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+      #sheet .row span { color: #c9d1dc; }
+      #sheet .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+      #sheet .tile { background: #ffffff12; border-radius: 12px; padding: 10px 4px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+      #sheet .tile b { font-size: 24px; color: #f2c14e; }
+      #sheet .tile span { font-size: 13px; color: #c9d1dc; }
+      #sheet .signin { display: flex; flex-direction: column; gap: 6px; }
+      #sheet .signin h3 { margin: 0 0 6px; color: #fff; }
+      #sheet label { font-size: 14px; color: #c9d1dc; }
+      #sheet input {
+        font: 18px system-ui, sans-serif; color: #fff; background: #ffffff1a; border: 1px solid #ffffff4d; border-radius: 8px;
+        padding: 10px 12px; margin-bottom: 6px;
+      }
+      #sheet input:focus { outline: 2px solid #f2c14e; border-color: transparent; }
+      #sheet .primary { background: #f2c14e; font-weight: 700; min-height: 48px; }
+      #sheet .primary:disabled { opacity: .6; }
+      #sheet .secondary { background: #ffffff1f; color: #fff; box-shadow: none; min-height: 44px; width: 100%; }
+      #sheet .small { min-height: 36px; width: auto; padding: 0 12px; font-size: 14px; }
+      #sheet .note { color: #c9d1dc; font-size: 14px; margin: 8px 0 0; }
+      #sheet .error { color: #ffb4a8; font-size: 15px; margin: 4px 0; }
+      #sheet ul.people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+      #sheet .person { display: flex; align-items: center; gap: 10px; background: #ffffff12; border-radius: 12px; padding: 4px 10px 4px 4px; }
+      #sheet .person .avatar { background-color: #86c45a; border-radius: 10px; }
+      #sheet .who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+      #sheet .who .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #sheet .status { font-size: 13px; color: #9aa5b4; }
+      #sheet .status.on { color: #7ee08a; }
+      #sheet .status.on::before { content: "● "; }
       #place {
         position: fixed; top: 64px; left: 50%; transform: translateX(-50%); pointer-events: none;
         font: 600 18px system-ui, sans-serif; color: #fff; background: #1e2430cc; padding: 8px 16px;
@@ -28,7 +82,7 @@
       }
       #play.waiting { background: #fff; font-weight: 400; }
       body:has(#picker:not([hidden])) #play { display: none; }
-      body.in-match :is(#zoom, #change, #play, #place, #picker) { display: none; }
+      body.in-match :is(#zoom, #top-start, #sheet, #play, #place, #picker) { display: none; }
       #match {
         position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
         align-items: center; gap: 8px; pointer-events: none; font: 16px system-ui, sans-serif; color: #fff; text-align: center;
@@ -47,7 +101,7 @@
         font: 16px system-ui, sans-serif; text-align: center;
       }
       #picker[hidden] { display: none; }
-      body:has(#picker:not([hidden])) :is(#zoom, #change) { display: none; }
+      body:has(#picker:not([hidden])) :is(#zoom, #top-start, #sheet) { display: none; }
       #picker h2 { margin: 0 0 12px; font-size: 20px; }
       #pick-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 420px; margin: 0 auto; }
       #pick-list button { height: 112px; display: flex; align-items: center; justify-content: center; background: #86c45a; }
@@ -69,7 +123,8 @@
       }
       #navigate:hover #nav-thumb, #navigate:focus-visible #nav-thumb { transform: scale(1.06); }
       body:has(#picker:not([hidden])) #navigate, body.in-match #navigate, body.navigating #navigate { display: none; }
-      body.navigating :is(#zoom, #change, #play, #place, #lang) { display: none; }
+      body.navigating :is(#zoom, #top-start, #sheet, #play, #place, #lang) { display: none; }
+      body:has(#sheet:not([hidden])) :is(#navigate, #play) { display: none; }
       #nav[hidden] { display: none; }
       #nav-hint {
         position: fixed; top: 16px; left: 50%; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
@@ -87,7 +142,14 @@
   <body>
     <div id="game"></div>
     <button id="lang" type="button"></button>
-    <button id="change" type="button">⇄</button>
+    <div id="top-start">
+      <button id="me-btn" type="button"></button>
+      <button id="people-btn" type="button"></button>
+    </div>
+    <section id="sheet" hidden aria-labelledby="sheet-title">
+      <header><h2 id="sheet-title"></h2><button id="sheet-close" type="button">✕</button></header>
+      <div id="sheet-body"></div>
+    </section>
     <div id="place" role="status" aria-live="polite"></div>
     <div id="picker" hidden>
       <div id="name-row"><label id="name-title" for="my-name"></label> <input id="my-name" type="text" maxlength="20" autocomplete="off" dir="auto" /> <button id="reroll" type="button">🎲</button></div>
